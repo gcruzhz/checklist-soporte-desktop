@@ -1,10 +1,54 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.21.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.22.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
+
+
+## 2.5.22 — 2026-12-01
+
+- **Firma de la Carta Responsiva más abajo (página 1 del PDF)**
+  (misma web del repo cloud): el bloque «NOMBRE Y FIRMA DEL
+  USUARIO» baja 14 pt y la línea de firma queda a y0+85 (antes
+  y0+30); hueco limpio título→línea 75 pt (26,5 mm). La posición
+  exacta la miden los tests node 272A–272E (1026/0 en
+  `tests/test20272.js` del repo cloud); la firma de la página 2
+  no se tocó (render de p2 byte-idéntico al de 2.5.21). El Acuse
+  no se tocó. La impresión en una impresora física real sigue
+  pendiente de prueba por Gerardo.
+- Humo nuevo `scripts/smoke-272-formatos.js` (patrón de la 2.5.21):
+  versión 2.5.22, Acuse sin folio de extremo a extremo, Carta con
+  folio 00001, Imprimir crea el iframe oculto y la llamada a print()
+  se cuenta (1 en Acuse, 2 en Carta). **VEREDICTO OK.** Humo no-root
+  (AppImage extraído en /tmp, corrido como `nobody` con `APPDIR`
+  explícito, xvfb + `--disable-dev-shm-usage --disable-gpu` y
+  `XDG_RUNTIME_DIR` propio): proceso Electron + renderer vivos a
+  los 20 s cargando `app.asar`, sin errores de acceso (solo ruido
+  dbus del sandbox). Nota de método: sin xvfb el AppRun como
+  `nobody` muere con «Trace/breakpoint trap» antes del renderer;
+  y el árbol bajo `/home/hatch` no sirve (2770, `Permission
+  denied` en AppRun) — hay que copiarlo a /tmp.
+- Notas de build de esta versión: la VM se reinició a mitad del
+  primer build Linux (quedó solo el AppImage; se relanzó entero);
+  tras el reinicio faltaba `rpmbuild` (`apt-get install -y rpm`,
+  4.18.2) y el script `build:linux` solo pide AppImage y deb — el
+  .rpm se construyó aparte con `electron-builder --linux rpm`.
+- Versión 2.5.22. La web es la misma del repo cloud (bundle de
+  Firebase md5 `c4fb1cce63c0d71ae96b1aee931ee740`, `www/index.html`
+  md5 `f7de613d851f0210163b3fa95ec8f408`).
+  AppImage 123,363,040 B md5 `7525f2fb240dd8ce425ed074c45a944c`;
+  .deb 97,160,484 B md5 `1fbbff2ea64440d16e1f530f2f8aa420`;
+  .rpm 86,239,217 B md5 `26f1566c26f41c918c8757a98ba3048d`;
+  Windows portable .exe 99,179,266 B md5
+  `d155a1db3f12d24508d3ff76ea9b2342` (NSIS portable, app.asar md5
+  `580b01387df0b9fffcb0c06880c77782`, igual que en Linux) y su
+  ZIP 99,174,273 B md5 `962e60a7fcbe4002a5667e4ec3258dab`.
+  app.asar 644 en los tres paquetes Linux (verificado en .deb,
+  .rpm y AppImage extraído) y 644 en win-unpacked; cero archivos
+  660/640 y directorios 755 en los 3 de Linux; icono 644 en .deb
+  y .rpm.
 
 
 ## 2.5.21 — 2026-11-26
