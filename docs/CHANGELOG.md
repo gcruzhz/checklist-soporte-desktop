@@ -1,10 +1,101 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.22.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.24.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
+
+
+## 2.5.24 — 2026-12-04
+
+- **«Solucionar problemas» ahora es un CHAT** (misma web del repo
+  cloud): en Inicio hay una tarjeta nueva que abre un chat donde el
+  usuario escribe el problema con sus palabras; el chat entiende la
+  intención (matcher por palabras + Gemini/DeepSeek solo para
+  clasificar), pregunta lo que falta («¿qué programa no abre?»,
+  «¿la impresora es de red o USB?»), corre el diagnóstico y ofrece
+  cada arreglo como botón dentro del chat. En el teléfono el chat guía
+  con pasos manuales; en el escritorio corre diagnóstico y arreglos de
+  verdad: `detect.js` añade `diagnosticarProblemas()` y
+  `solucionarProblemas()` (CPU/RAM/disco/inicio/temporales, cola
+  Spooler e impresoras, programa instalado/proceso atorado/acceso
+  directo; arreglos seguros con UAC donde hace falta), expuestos por
+  `main.js`/`preload.js` como `window.Desktop.diagnosticarProblemas`,
+  `.solucionarProblemas` y `.abrirUbicacion`. En Linux la revisión de
+  PC lenta usa systeminformation + /tmp (útil en el humo); impresora
+  y programa solo funcionan en Windows y lo dicen claro. Tests node
+  `scripts/test-solucionar-2.5.24.js`: **60 OK / 0 FAIL** (parsers,
+  las 3 áreas con PowerShell simulado, cada arreglo, UAC directo y
+  elevado, HKLM solo manual); `scripts/test-detect-checks.js`
+  heredado: **473 pasaron, 0 fallaron**. Humo nuevo
+  `scripts/smoke-274-solucionar.js` (chat de extremo a extremo en
+  Electron, con Desktop simulado y ventana sin preload como teléfono).
+  Versión 2.5.24. La web es la misma del repo cloud (bundle de
+  Firebase md5 `c4fb1cce63c0d71ae96b1aee931ee740`, `www/index.html`
+  md5 `d3f65135b2ddd1ee28d4522901046cc9`). Artefactos 2.5.24
+  (app.asar md5 `de54044c7b8283d346238c61b09ada33` en los 4, modo 644):
+  AppImage **123,379,719 B md5 `1f1a94c97bd111931481135f4e1c1c2c`**;
+  .deb **97,163,692 B md5 `db39688088fb7293bcf4dd75d58b0402`**; .rpm
+  **86,248,397 B md5 `0994c899223b652b0a00a6c1fb6d28cd`**; Windows
+  portable .exe **99,194,457 B md5 `1798dd2fe321b463506711d74a1c67c9`**
+  (NSIS portable, 75 archivos, app.asar con el mismo md5 que Linux).
+  Humo 274 (`scripts/smoke-274-solucionar.js`): **VEREDICTO OK**
+  (chat de extremo a extremo: sugerencias, pregunta «¿qué programa no
+  abre?», diagnóstico simulado, arreglo con confirmación — Sí ejecuta,
+  No no cambia nada —, resumen para compartir y ventana sin preload
+  como teléfono; la primera corrida falló porque el splash cubría la
+  pantalla y se tragaba los clics reales: el humo ahora espera a que
+  el splash se quite antes de pulsar).
+
+## 2.5.23 — 2026-12-01
+
+- **Firma de la Carta Responsiva también más abajo en la página 2
+  del PDF** (misma web del repo cloud): el bloque «NOMBRE Y FIRMA
+  DEL USUARIO» de la página 2 baja igual que el de la página 1 —
+  la línea pasa de y0+30 a y0+85 y el hueco limpio título→línea
+  pasa de ~20 pt (7 mm) a 75 pt (26,5 mm) en ambas hojas, con
+  espacio para firmar a mano también el texto legal; el nombre
+  sigue 6 pt bajo la línea en cada hoja. Medido en el PDF real
+  generado por el humo (paso 11c de `scripts/smoke-273-formatos.js`,
+  caso 2 equipos, folio 00001): página 1 título ytop 326, línea
+  ytop 411; página 2 título ytop 540, línea ytop 625; última línea
+  del texto legal en ytop 515 (25 pt antes del título, sin solape)
+  y nombres en ytop 417 / 631. Los tests node 273A–273E
+  (1041/0 en `tests/test20273.js` del repo cloud) miden lo mismo
+  con 1, 10 y 20 equipos (línea p1 en 395 / 539 / 699; línea p2
+  siempre en 625). El Acuse no se tocó. La impresión en una
+  impresora física real sigue pendiente de prueba por Gerardo.
+- Humo nuevo `scripts/smoke-273-formatos.js` (patrón de la 2.5.22):
+  versión 2.5.23, Acuse sin folio de extremo a extremo, Carta con
+  folio 00001, Imprimir crea el iframe oculto y la llamada a print()
+  se cuenta (1 en Acuse, 2 en Carta), más el paso 11c que mide la
+  firma en ambas hojas sobre el PDF real. **VEREDICTO OK.** Humo
+  no-root (AppImage extraído en /tmp, corrido como `nobody` con
+  `APPDIR` explícito, xvfb + `--disable-dev-shm-usage --disable-gpu`
+  y `XDG_RUNTIME_DIR` propio): proceso Electron + renderer vivos a
+  los 25 s cargando `app.asar`, sin errores de acceso (solo ruido
+  dbus del sandbox). Nota de método: /tmp es tmpfs de 512 MB y se
+  llenó al copiar el árbol extraído encima de las extracciones de
+  verificación del .exe — hay que limpiar /tmp antes del humo
+  nobody; y el script del humo quedó en 770, sin permiso para
+  `nobody` (hay que ponerlo 755).
+- Versión 2.5.23. La web es la misma del repo cloud (bundle de
+  Firebase md5 `c4fb1cce63c0d71ae96b1aee931ee740`, `www/index.html`
+  md5 `72c96b7637ea31817d1468ff6ceb447e`).
+  AppImage 123,363,260 B md5 `937d74907248a5aee23b74b40285dcc1`;
+  .deb 97,152,196 B md5 `314ca25cc020757d70585b240c2bdfe7`;
+  .rpm 86,271,853 B md5 `6049d026e5a54b4ab9bfe8fcf5a68f15`;
+  Windows portable .exe 99,183,873 B md5
+  `e8196b3444a251faed9d0f60e986ca51` (NSIS portable, 75 archivos,
+  app.asar md5 `434f1499d66e10e224be0ac28856fbb6`, igual que en
+  Linux) y su ZIP 99,179,551 B md5
+  `5a874a56f7df47508e305b7d1bd2420f`.
+  app.asar 644 en los tres paquetes Linux (verificado en .deb,
+  .rpm y AppImage extraído); `.desktop` 644 en .deb, .rpm y
+  AppImage; APK 15,833,170 B md5
+  `bee049a4b0225cd7ef9e7fafb1c0facc` (versionCode 77, v2 OK,
+  1 firmante, keystore permanente).
 
 
 ## 2.5.22 — 2026-12-01

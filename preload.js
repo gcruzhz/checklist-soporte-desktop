@@ -31,6 +31,10 @@ contextBridge.exposeInMainWorld('Desktop', {
   // instalarlas (pide permiso de administrador). Nunca reinicia sola.
   buscarActualizaciones: () => ipcRenderer.invoke('desktop-buscar-actualizaciones'),
   instalarActualizaciones: () => ipcRenderer.invoke('desktop-instalar-actualizaciones'),
+  // Solucionar problemas (274): diagnóstico y arreglos del chat.
+  diagnosticarProblemas: (area, params) => ipcRenderer.invoke('desktop-diagnosticar-problemas', area, params || {}),
+  solucionarProblemas: (area, accion, params) => ipcRenderer.invoke('desktop-solucionar-problemas', area, accion, params || {}),
+  abrirUbicacion: (ruta) => ipcRenderer.invoke('desktop-abrir-ubicacion', ruta),
   openExternal: (url) => ipcRenderer.invoke('desktop-open-external', url),
 });
 
