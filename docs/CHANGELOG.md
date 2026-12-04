@@ -1,11 +1,46 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.24.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.25.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+
+## 2.5.25 — 2026-12-04
+
+- **«Solucionar problemas» más listo (misma web del repo cloud):**
+  la IA lleva la conversación (historial + estado en el prompt,
+  decisión estructurada), el matcher tolera faltas de ortografía y hay
+  6 intenciones nuevas (sin internet, sin sonido, pantalla azul,
+  inicio lento, virus, pantalla negra) con escalera de soluciones
+  («sigue igual» → siguiente paso, nunca se repite un arreglo fallido;
+  «ya quedó» cierra; «era la otra impresora» corrige la entidad) y 3
+  sugerencias rápidas nuevas. `detect.js` añade las 6 áreas a
+  `diagnosticarProblemas()` (internet: adaptadores, IP/puerta/DNS,
+  ping al router y a 8.8.8.8; en Linux, systeminformation con
+  adaptadores reales, puerta por defecto y latencia; sonido:
+  dispositivos + servicio Audiosrv; pantalla azul: eventos 1001 +
+  minidumps; inicio lento: LastBootUpTime + inicio; virus: Defender o
+  SecurityCenter2; pantalla negra: video + monitores) y 7 arreglos
+  seguros a `solucionarProblemas()` (renovar IP, limpiar DNS,
+  reiniciar adaptador, reiniciar audio, actualizar definiciones,
+  activar protección en tiempo real, escaneo rápido; UAC donde hace
+  falta). Pantalla azul y pantalla negra no tienen arreglo automático:
+  guía manual. En Linux, sonido/pantalla azul/virus/pantalla negra
+  solo funcionan en Windows y lo dicen claro. `main.js`/`preload.js`
+  no cambian (las funciones ya son genéricas por área/acción). Tests
+  node `scripts/test-solucionar-2.5.25.js`: **107 OK / 0 FAIL** (60
+  heredadas + 47 nuevas: parsers nuevos, las 6 áreas con PowerShell
+  simulado, cada arreglo nuevo, UAC directo y elevado, Linux);
+  `scripts/test-solucionar-2.5.24.js` heredado: **60 OK / 0 FAIL**;
+  `scripts/test-detect-checks.js` heredado: **473 pasaron, 0
+  fallaron**. Versión 2.5.25. La web es la misma del repo cloud
+  (bundle de Firebase md5 `c4fb1cce63c0d71ae96b1aee931ee740`,
+  `www/index.html` md5 `881d2a60c4b9fec0220876931e5f184f`). Artefactos
+  2.5.25 (AppImage, .deb, .rpm, Windows portable .exe): **pendientes
+  de compilación por el agente de build**; nada probado aún contra
+  Windows real (solo salidas de PowerShell simuladas).
 
 ## 2.5.24 — 2026-12-04
 

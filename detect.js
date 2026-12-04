@@ -2890,6 +2890,21 @@ const PS_SOL_COLA = `Get-Service Spooler -ErrorAction SilentlyContinue | ForEach
 const PS_SOL_IMPRESORAS = `Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { $j = (Get-PrintJob -PrinterName $_.Name -ErrorAction SilentlyContinue).Count; "$($_.Name)|$($_.Default)|$($_.PrinterStatus)|$j" }`;
 // Desinstalación con ubicación: "DisplayName|DisplayVersion|InstallLocation".
 const PS_SOL_PROGRAMAS = `Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' , 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' , 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | ForEach-Object { "$($_.DisplayName)|$($_.DisplayVersion)|$($_.InstallLocation)" }`;
+// Solucionar problemas (275): áreas nuevas. Red: adaptadores, IP,
+// puerta de enlace, ping al router y a internet, DNS. Audio:
+// dispositivos de sonido + servicio Audiosrv. Pantalla azul:
+// eventos 1001 del registro del sistema + minidumps. Arranque:
+// LastBootUpTime + programas de inicio. Antivirus: estado de
+// Defender (o del producto de SecurityCenter2). Video:
+// controladoras de video + monitores.
+const PS_SOL_RED = `Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)|$($_.Status)|$($_.MacAddress)" }`;
+const PS_SOL_IPCONF = `Get-NetIPConfiguration -ErrorAction SilentlyContinue | ForEach-Object { $ip = ($_.IPv4Address | Select-Object -First 1).IPAddress; $gw = ($_.IPv4DefaultGateway | Select-Object -First 1).NextHop; $dns = ($_.DNSServer.ServerAddresses -join ','); "$($_.InterfaceAlias)|$ip|$gw|$dns" }`;
+const PS_SOL_DNS = `try { $r = Resolve-DnsName 'www.google.com' -ErrorAction Stop; 'SOL-DNS-OK' } catch { 'SOL-DNS-NO' }`;
+const PS_SOL_AUDIO = `Get-CimInstance Win32_SoundDevice -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)|$($_.Status)" }; Get-Service Audiosrv -ErrorAction SilentlyContinue | ForEach-Object { "SERVICIO|$($_.Status)" }`;
+const PS_SOL_BSOD = `Get-WinEvent -FilterHashtable @{LogName='System'; ID=1001} -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated.ToString('yyyy-MM-dd HH:mm'))|$($_.Properties[0].Value)" }; $m = Get-ChildItem 'C:\\Windows\\Minidump\\*.dmp' -ErrorAction SilentlyContinue; "MINIDUMP|$($m.Count)"`;
+const PS_SOL_ARRANQUE = `$o = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; if ($o) { $o.LastBootUpTime }`;
+const PS_SOL_ANTIVIRUS = `$m = Get-MpComputerStatus -ErrorAction SilentlyContinue; if ($m) { "DEFENDER|$($m.AntivirusEnabled)|$($m.RealTimeProtectionEnabled)|$($m.AntivirusSignatureLastUpdated)" } else { Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | ForEach-Object { "AV|$($_.displayName)|$($_.productState)" } }`;
+const PS_SOL_VIDEO = `Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)|$($_.Status)" }; $mon = Get-CimInstance Win32_DesktopMonitor -ErrorAction SilentlyContinue; "MONITOR|$($mon.Count)"`;
 
 // Parsers (exportados para pruebas con salidas simuladas).
 function parseSolCpu(output) {
@@ -3001,6 +3016,99 @@ function parseSolAccesos(output) {
 
 // Accesos .lnk del Escritorio cuyo nombre contiene el programa, con
 // su destino resuelto (WScript.Shell) y si el destino existe.
+// Líneas "Nombre|Status|MacAddress" de Get-NetAdapter.
+function parseSolRed(output) {
+  return splitLines(output).map((line) => {
+    const parts = line.split('|').map((p) => p.trim());
+    return { nombre: parts[0] || '', estado: parts[1] || '', conectado: /^(up|conectado)$/i.test(parts[1] || ''), ip: '' };
+  }).filter((x) => x.nombre);
+}
+
+// Líneas "Alias|IP|PuertaEnlace|DNS" de Get-NetIPConfiguration.
+function parseSolIpConfig(output) {
+  return splitLines(output).map((line) => {
+    const parts = line.split('|').map((p) => p.trim());
+    return { alias: parts[0] || '', ip: parts[1] || '', puertaEnlace: parts[2] || '', dns: parts[3] || '' };
+  }).filter((x) => x.alias);
+}
+
+// Salida de Test-Connection -Quiet: 'True' -> true, 'False' -> false.
+function parseSolPing(output) {
+  const s = String(output || '').trim().toLowerCase();
+  if (s.indexOf('true') !== -1) return true;
+  if (s.indexOf('false') !== -1) return false;
+  return null;
+}
+
+function buildSolPingScript(destino) {
+  const d = String(destino || '').replace(/'/g, '');
+  return "Test-Connection -ComputerName '" + d + "' -Count 1 -Quiet -ErrorAction SilentlyContinue";
+}
+
+// Líneas "Nombre|Status" de Win32_SoundDevice + "SERVICIO|Status".
+function parseSolAudio(output) {
+  const dispositivos = [];
+  let servicioAudio = '';
+  splitLines(output).forEach((line) => {
+    const parts = line.split('|').map((p) => p.trim());
+    if (parts[0] === 'SERVICIO') { servicioAudio = parts[1] || ''; return; }
+    if (parts[0]) dispositivos.push({ nombre: parts[0], estado: parts[1] || '' });
+  });
+  return { dispositivos, servicioAudio };
+}
+
+// Líneas "yyyy-MM-dd HH:mm|código" de los eventos 1001 + "MINIDUMP|n".
+function parseSolEventosAzules(output) {
+  const eventos = [];
+  let minidumps = 0;
+  splitLines(output).forEach((line) => {
+    const parts = line.split('|').map((p) => p.trim());
+    if (parts[0] === 'MINIDUMP') { minidumps = Number(parts[1]) || 0; return; }
+    if (parts[0]) eventos.push({ fecha: parts[0], codigo: parts[1] || '' });
+  });
+  return { eventos, minidumps };
+}
+
+// Fecha WMI "AAAAMMDDHHMMSS.mmmmmm+UUU" -> segundos desde el arranque
+// (null si no se puede leer).
+function parseSolArranqueSeg(output) {
+  const m = String(output || '').match(/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/);
+  if (!m) return null;
+  const boot = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+  const seg = Math.round((Date.now() - boot) / 1000);
+  return Number.isFinite(seg) && seg >= 0 ? seg : null;
+}
+
+// "DEFENDER|AntivirusEnabled|RealTimeProtectionEnabled|FechaFirma" o
+// "AV|Nombre|productState" (SecurityCenter2, con decodeProductState).
+// definicionesViejas: firma de más de 7 días.
+function parseSolAntivirus(output) {
+  let antivirus = null;
+  splitLines(output).forEach((line) => {
+    const parts = line.split('|').map((p) => p.trim());
+    if (parts[0] === 'DEFENDER') {
+      const firma = parts[3] ? new Date(parts[3]).getTime() : NaN;
+      antivirus = { nombre: 'Windows Defender', activo: /^true$/i.test(parts[1] || ''), proteccionTiempoReal: /^true$/i.test(parts[2] || ''), definicionesViejas: Number.isFinite(firma) ? (Date.now() - firma > 7 * 86400000) : null };
+    } else if (parts[0] === 'AV' && parts[1]) {
+      const dec = decodeProductState(parts[2]);
+      antivirus = { nombre: parts[1], activo: dec.enabled, proteccionTiempoReal: null, definicionesViejas: dec.upToDate === false ? true : null };
+    }
+  });
+  return antivirus;
+}
+
+// Líneas "Nombre|Status" de Win32_VideoController + "MONITOR|n".
+function parseSolVideo(output) {
+  const video = [];
+  let monitores = 0;
+  splitLines(output).forEach((line) => {
+    const parts = line.split('|').map((p) => p.trim());
+    if (parts[0] === 'MONITOR') { monitores = Number(parts[1]) || 0; return; }
+    if (parts[0]) video.push({ nombre: parts[0], estado: parts[1] || '' });
+  });
+  return { video, monitores };
+}
+
 function buildSolAccesosScript(nombre) {
   const n = psEscape(nombre);
   return "$sh = New-Object -ComObject WScript.Shell; Get-ChildItem \"$env:USERPROFILE\\Desktop\\*.lnk\" -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*" + n + "*' } | ForEach-Object { $t = $sh.CreateShortcut($_.FullName).TargetPath; \"$($_.Name)|$t|$(Test-Path $t)\" }";
@@ -3057,6 +3165,36 @@ function buildPaginaPruebaScript(nombre) {
 function buildCerrarProcesoScript(nombre) {
   const n = psEscape(nombre);
   return "try { $p = Get-Process -Name '" + n + "' -ErrorAction SilentlyContinue; if (-not $p) { 'SOL-PROCESO-NO' } else { Stop-Process -Name '" + n + "' -Force -ErrorAction Stop; 'SOL-PROCESO-OK' } } catch { 'SOL-PROCESO-FAIL' }";
+}
+// Renovar IP: soltar y volver a pedir la dirección (solo red local,
+// reversible). Limpieza de DNS: solo la caché, nada del usuario.
+function buildRenovarIpScript() {
+  return "try { ipconfig /release | Out-Null; ipconfig /renew | Out-Null; 'SOL-IP-OK' } catch { 'SOL-IP-FAIL' }";
+}
+function buildLimpiarDnsScript() {
+  return "try { ipconfig /flushdns | Out-Null; 'SOL-DNS-OK' } catch { 'SOL-DNS-FAIL' }";
+}
+// Reiniciar el adaptador: apagar y encender (desconecta unos segundos;
+// reversible). Requiere administrador si la app no está elevada.
+function buildReiniciarAdaptadorScript(nombre) {
+  const n = psEscape(nombre);
+  return "try { Disable-NetAdapter -Name '" + n + "' -Confirm:$false -ErrorAction Stop; Start-Sleep -Seconds 2; Enable-NetAdapter -Name '" + n + "' -Confirm:$false -ErrorAction Stop; 'SOL-RED-OK' } catch { 'SOL-RED-FAIL' }";
+}
+function buildReiniciarAudioScript() {
+  return "try { Restart-Service Audiosrv -Force -ErrorAction Stop; 'SOL-AUDIO-OK' } catch { 'SOL-AUDIO-FAIL' }";
+}
+// Antivirus (Defender): actualizar firmas, activar la protección en
+// tiempo real y escaneo rápido (el escaneo corre en segundo plano y
+// Start-MpScan vuelve de inmediato). Requieren administrador si la
+// app no está elevada.
+function buildActualizarAntivirusScript() {
+  return "try { Update-MpSignature -ErrorAction Stop; 'SOL-AV-OK' } catch { 'SOL-AV-FAIL' }";
+}
+function buildActivarProteccionScript() {
+  return "try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop; 'SOL-AVP-OK' } catch { 'SOL-AVP-FAIL' }";
+}
+function buildEscaneoRapidoScript() {
+  return "try { Start-MpScan -ScanType QuickScan -ErrorAction Stop; 'SOL-SCAN-OK' } catch { 'SOL-SCAN-FAIL' }";
 }
 function parseSolOk(out, token) { return String(out || '').indexOf(token) !== -1; }
 
@@ -3171,6 +3309,63 @@ async function diagnosticarProblemas(area, params, overrides) {
         accesoDirectoDestino: acc ? acc.destino : '',
       } };
     }
+    if (area === 'internet') {
+      if (isWin) {
+        const results = await Promise.all([
+          withTimeout(runPs(PS_SOL_RED), CHECK_TIMEOUT_MS).catch(() => ''),
+          withTimeout(runPs(PS_SOL_IPCONF), CHECK_TIMEOUT_MS).catch(() => ''),
+          withTimeout(runPs(PS_SOL_DNS), CHECK_TIMEOUT_MS).catch(() => ''),
+        ]);
+        const adaptadores = parseSolRed(results[0]);
+        const ipc = parseSolIpConfig(results[1]);
+        ipc.forEach((c) => {
+          const a = adaptadores.find((x) => x.nombre.toLowerCase() === String(c.alias || '').toLowerCase());
+          if (a) a.ip = c.ip;
+        });
+        const puerta = (ipc.find((c) => c.puertaEnlace) || {}).puertaEnlace || '';
+        let pingPuerta = null;
+        if (puerta) pingPuerta = parseSolPing(await withTimeout(runPs(buildSolPingScript(puerta)), CHECK_TIMEOUT_MS).catch(() => ''));
+        const pingInternet = parseSolPing(await withTimeout(runPs(buildSolPingScript('8.8.8.8')), CHECK_TIMEOUT_MS).catch(() => ''));
+        const dnsOut = String(results[2] || '');
+        return { ok: true, datos: { adaptadores, puertaEnlace: puerta, pingPuerta, pingInternet, dnsOk: dnsOut.indexOf('SOL-DNS-OK') !== -1 ? true : (dnsOut.indexOf('SOL-DNS-NO') !== -1 ? false : null) } };
+      }
+      const ifaces = await safe(() => si.networkInterfaces(), []);
+      const adaptadores = (Array.isArray(ifaces) ? ifaces : []).filter((i) => i && i.iface && i.ip4 !== '127.0.0.1').map((i) => ({ nombre: i.iface, estado: i.operstate || '', conectado: String(i.operstate || '').toLowerCase() === 'up', ip: i.ip4 || '' }));
+      const puerta = await safe(() => si.networkGatewayDefault(), '');
+      const lat = await withTimeout(safe(() => si.inetLatency('8.8.8.8'), null), 10000).catch(() => null);
+      return { ok: true, datos: { adaptadores, puertaEnlace: puerta || '', pingPuerta: null, pingInternet: (typeof lat === 'number' && lat >= 0) ? true : null, dnsOk: null, nota: 'En Linux no se hace ping a la puerta de enlace ni se revisa el DNS.' } };
+    }
+    if (area === 'sonido') {
+      if (!isWin) return { ok: false, error: 'La revisión de audio solo funciona en Windows.' };
+      const out = await withTimeout(runPs(PS_SOL_AUDIO), CHECK_TIMEOUT_MS).catch(() => '');
+      const audio = parseSolAudio(out);
+      return { ok: true, datos: { dispositivos: audio.dispositivos, servicioAudio: audio.servicioAudio } };
+    }
+    if (area === 'pantallaAzul') {
+      if (!isWin) return { ok: false, error: 'La revisión de pantalla azul solo funciona en Windows.' };
+      const out = await withTimeout(runPs(PS_SOL_BSOD), CHECK_TIMEOUT_MS).catch(() => '');
+      return { ok: true, datos: parseSolEventosAzules(out) };
+    }
+    if (area === 'inicioLento') {
+      if (isWin) {
+        const results = await Promise.all([
+          withTimeout(runPs(PS_SOL_ARRANQUE), CHECK_TIMEOUT_MS).catch(() => ''),
+          withTimeout(runPs(PS_SOL_INICIO), CHECK_TIMEOUT_MS).catch(() => ''),
+        ]);
+        return { ok: true, datos: { arranqueSeg: parseSolArranqueSeg(results[0]), inicio: parseSolInicio(results[1]) } };
+      }
+      return { ok: true, datos: { arranqueSeg: null, inicio: [], nota: 'En Linux no se mide el tiempo de arranque ni los programas de inicio.' } };
+    }
+    if (area === 'virus') {
+      if (!isWin) return { ok: false, error: 'La revisión del antivirus solo funciona en Windows.' };
+      const out = await withTimeout(runPs(PS_SOL_ANTIVIRUS), CHECK_TIMEOUT_MS).catch(() => '');
+      return { ok: true, datos: { antivirus: parseSolAntivirus(out) } };
+    }
+    if (area === 'pantallaNegra') {
+      if (!isWin) return { ok: false, error: 'La revisión de video solo funciona en Windows.' };
+      const out = await withTimeout(runPs(PS_SOL_VIDEO), CHECK_TIMEOUT_MS).catch(() => '');
+      return { ok: true, datos: parseSolVideo(out) };
+    }
     return { ok: false, error: 'Área desconocida.' };
   } catch (e) {
     return { ok: false, error: 'No se pudo completar la revisión.' };
@@ -3263,6 +3458,49 @@ async function solucionarProblemas(area, accion, params, overrides) {
         if (parseSolOk(out, 'SOL-PROCESO-NO')) return { ok: false, error: 'El proceso ya no estaba corriendo.' };
         if (!parseSolOk(out, 'SOL-PROCESO-OK')) return { ok: false, error: 'No se pudo cerrar el proceso.', manual: 'Abre el Administrador de tareas (Ctrl + Mayús + Esc), busca el proceso y elige Finalizar tarea.' };
         return { ok: true, mensaje: 'Proceso ' + param + ' cerrado. Ya puedes volver a abrir el programa.' };
+      }
+      case 'renovarIp': {
+        if (!isWin) return { ok: false, error: 'Renovar la IP solo funciona en Windows.' };
+        const out = await withTimeout(runPs(buildRenovarIpScript()), CHECK_TIMEOUT_MS);
+        if (!parseSolOk(out, 'SOL-IP-OK')) return { ok: false, error: 'No se pudo renovar la dirección IP.', manual: 'Reinicia el módem/router y vuelve a intentarlo.' };
+        return { ok: true, mensaje: 'Dirección IP renovada.' };
+      }
+      case 'limpiarDns': {
+        if (!isWin) return { ok: false, error: 'Limpiar el DNS solo funciona en Windows.' };
+        const out = await withTimeout(runPs(buildLimpiarDnsScript()), CHECK_TIMEOUT_MS);
+        if (!parseSolOk(out, 'SOL-DNS-OK')) return { ok: false, error: 'No se pudo limpiar la caché de DNS.' };
+        return { ok: true, mensaje: 'Caché de DNS limpia.' };
+      }
+      case 'reiniciarAdaptador': {
+        if (!isWin) return { ok: false, error: 'Reiniciar el adaptador solo funciona en Windows.' };
+        if (!param) return { ok: false, error: 'Falta el nombre del adaptador.' };
+        const r = await conAdminSiHaceFalta(buildReiniciarAdaptadorScript(param));
+        if (!parseSolOk(r.output, 'SOL-RED-OK')) return { ok: false, error: 'No se pudo reiniciar el adaptador de red.' };
+        return { ok: true, mensaje: 'Adaptador de red reiniciado.' };
+      }
+      case 'reiniciarAudio': {
+        if (!isWin) return { ok: false, error: 'Reiniciar el audio solo funciona en Windows.' };
+        const r = await conAdminSiHaceFalta(buildReiniciarAudioScript());
+        if (!parseSolOk(r.output, 'SOL-AUDIO-OK')) return { ok: false, error: 'No se pudo reiniciar el servicio de audio.' };
+        return { ok: true, mensaje: 'Servicio de audio reiniciado.' };
+      }
+      case 'actualizarAntivirus': {
+        if (!isWin) return { ok: false, error: 'Actualizar el antivirus solo funciona en Windows.' };
+        const r = await conAdminSiHaceFalta(buildActualizarAntivirusScript());
+        if (!parseSolOk(r.output, 'SOL-AV-OK')) return { ok: false, error: 'No se pudieron actualizar las definiciones del antivirus.' };
+        return { ok: true, mensaje: 'Definiciones del antivirus actualizadas.' };
+      }
+      case 'activarProteccion': {
+        if (!isWin) return { ok: false, error: 'Activar la protección solo funciona en Windows.' };
+        const r = await conAdminSiHaceFalta(buildActivarProteccionScript());
+        if (!parseSolOk(r.output, 'SOL-AVP-OK')) return { ok: false, error: 'No se pudo activar la protección en tiempo real.' };
+        return { ok: true, mensaje: 'Protección en tiempo real activada.' };
+      }
+      case 'escaneoRapido': {
+        if (!isWin) return { ok: false, error: 'El escaneo solo funciona en Windows.' };
+        const r = await conAdminSiHaceFalta(buildEscaneoRapidoScript());
+        if (!parseSolOk(r.output, 'SOL-SCAN-OK')) return { ok: false, error: 'No se pudo iniciar el escaneo rápido.' };
+        return { ok: true, mensaje: 'Escaneo rápido iniciado: corre en segundo plano, puedes seguir usando la PC.' };
       }
       default:
         return { ok: false, error: 'Arreglo desconocido.' };
@@ -3372,6 +3610,22 @@ module.exports = {
   buildPaginaPruebaScript,
   buildCerrarProcesoScript,
   parseSolOk,
+  parseSolRed,
+  parseSolIpConfig,
+  parseSolPing,
+  buildSolPingScript,
+  parseSolAudio,
+  parseSolEventosAzules,
+  parseSolArranqueSeg,
+  parseSolAntivirus,
+  parseSolVideo,
+  buildRenovarIpScript,
+  buildLimpiarDnsScript,
+  buildReiniciarAdaptadorScript,
+  buildReiniciarAudioScript,
+  buildActualizarAntivirusScript,
+  buildActivarProteccionScript,
+  buildEscaneoRapidoScript,
   dirSizeMB,
   diagnosticarProblemas,
   solucionarProblemas,
