@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld('Desktop', {
   instalarActualizaciones: () => ipcRenderer.invoke('desktop-instalar-actualizaciones'),
   // Solucionar problemas (274): diagnóstico y arreglos del chat.
   diagnosticarProblemas: (area, params) => ipcRenderer.invoke('desktop-diagnosticar-problemas', area, params || {}),
+  // Solucionar problemas (276): revisiones en vivo de solo lectura.
+  // La lista fija de revisiones permitidas vive en detect.js; aquí
+  // solo viaja el id de la revisión y su parámetro.
+  revisarEnVivo: (checkId, params) => ipcRenderer.invoke('desktop-revisar-en-vivo', checkId, params || {}),
   solucionarProblemas: (area, accion, params) => ipcRenderer.invoke('desktop-solucionar-problemas', area, accion, params || {}),
   abrirUbicacion: (ruta) => ipcRenderer.invoke('desktop-abrir-ubicacion', ruta),
   openExternal: (url) => ipcRenderer.invoke('desktop-open-external', url),

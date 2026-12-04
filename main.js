@@ -7,7 +7,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas } = require('./detect');
+const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo } = require('./detect');
 
 const isSmoke = !!process.env.CHECKLIST_DESKTOP_SMOKE;
 
@@ -154,6 +154,7 @@ ipcMain.handle('desktop-instalar-actualizaciones', async () => instalarActualiza
 // Solucionar problemas (274): diagnóstico y arreglos del chat. La
 // confirmación ya la pidió el chat (modal showConfirm) antes de llamar.
 ipcMain.handle('desktop-diagnosticar-problemas', async (event, area, params) => diagnosticarProblemas(area, params, {}));
+ipcMain.handle('desktop-revisar-en-vivo', async (event, checkId, params) => revisarEnVivo(checkId, params, {}));
 ipcMain.handle('desktop-solucionar-problemas', async (event, area, accion, params) => solucionarProblemas(area, accion, params, {}));
 
 // Abrir la ubicación de instalación (274): solo rutas que existen;

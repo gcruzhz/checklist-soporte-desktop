@@ -1,11 +1,15 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.25.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.26.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+
+## 2.5.26 — 2026-12-04
+
+- **«Solucionar problemas» con revisión EN VIVO (misma web del repo cloud):** el chat ya no se queda con el diagnóstico inicial: tras diagnosticar, el bucle de agente (máx. 4 rondas / 60 s) decide qué revisar después según los hallazgos y muestra el progreso («Revisando procesos…»). `detect.js` añade `revisarEnVivo(checkId, params, overrides)` con lista fija de 9 lecturas de SOLO LECTURA (`metricas`, `procesosTop`, `procesoDetalle`, `servicios`, `red`, `disco`, `eventosError`, `colaImpresion`, `inicio`); un id fuera de la lista se rechaza sin ejecutar nada. Nuevos scripts PS y parsers: procesos top 5 por % CPU, detalle de un proceso (con `psEscape`), servicios clave (Spooler, Audiosrv, WinDefend, wuauserv, Dhcp, Dnscache), errores recientes del log de Sistema (máx. 8) y discos; `metricas`/`red`/`colaImpresion`/`inicio` reutilizan `diagnosticarProblemas()`. En Linux, métricas/procesos/disco/red son reales vía systeminformation; servicios y errores recientes solo funcionan en Windows y lo dicen claro. `main.js`/`preload.js` exponen `window.Desktop.revisarEnVivo` (IPC `desktop-revisar-en-vivo`). Corrección: el detalle de un proceso trae su hora de arranque como `iniciado` (antes `inicio`, que pisaba el array de programas de inicio). Tests node `scripts/test-solucionar-2.5.26.js`: **140 OK / 0 FAIL** (107 heredadas + 33 nuevas: parsers nuevos, lista fija, cada revisión en Windows simulado y en Linux real, validación del parámetro, textos en una línea); `scripts/test-solucionar-2.5.25.js` heredado: **107 OK / 0 FAIL**. Humo `scripts/smoke-276-solucionar.js`: **VEREDICTO OK** (bucle en vivo real en Electron con IPC simulado). Versión 2.5.26. La web es la misma del repo cloud (bundle de Firebase md5 `c4fb1cce63c0d71ae96b1aee931ee740`, `www/index.html` md5 `6a80d983f3455da4ba8c1347f03e892d`). Artefactos 2.5.26 verificados: AppImage **123,400,209 B md5 `e9d87a825b53e1e5621f05203535ac88`** (www/index.html dentro del asar md5 `6a80d983…`, `detect.js` con `revisarEnVivo`; humo como usuario nobody con el AppImage extraído: la app arranca, no sale con código 1); .deb **97,188,824 B md5 `b42cd31cc09ff87279d4f1371c4ce3f9`**; .rpm **86,250,193 B md5 `fc402960edd559a71e9a06a66ef815f7`** (construido aparte con `electron-builder --linux rpm`: el script `build:linux` solo hace AppImage + deb); Windows portable .exe **99,208,584 B md5 `168bb001e4cb8d44ad203c1761e4c2a9`** (dentro: app.asar md5 `1cfd50d5e1e74b7942414faab9dee414`, www/index.html md5 `6a80d983…`). `app.asar` 644 y `.desktop` 644 en los 3 instaladores Linux. Nada probado aún contra Windows real (solo salidas de PowerShell simuladas).
 
 ## 2.5.25 — 2026-12-04
 
