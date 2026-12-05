@@ -1,11 +1,15 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.26.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.27.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+
+## 2.5.27 — 2026-12-04
+
+- **Conectar por AnyDesk + pantalla remota (misma web del repo cloud):** `main.js`/`preload.js` exponen `window.Desktop.conectarAnydesk` (IPC `desktop-conectar-anydesk`): valida el ID (9-10 dígitos) y delega en `conectarAnydesk()` de `detect.js` (probado en node con dependencias inyectadas): en Windows `AnyDesk.exe <id>` (execFile sin shell) con caída al esquema `anydesk:<id>`; fuera de Windows, directo al esquema; si nada abre (openExternal false o error), error claro de que AnyDesk no está instalado. `main.js` sirve la pantalla con `session.setDisplayMediaRequestHandler` (desktopCapturer, solo video, la pantalla elegida o la primera) y expone `listarPantallas`/`elegirPantalla` por IPC. Tests node `scripts/test-remoto-2.5.27.js`: **45 OK / 0 FAIL**; `scripts/test-solucionar-2.5.26.js` heredado: **140 OK / 0 FAIL** (el check «procesoDetalle node en Linux real» es flaky preexistente de 2.5.26: solo pasa si hay otro proceso `node -e` vivo; sin él da 139/1; la 2.5.27 no toca ese código). Humo `scripts/smoke-277-remoto.js`: **VEREDICTO OK** (Electron real con xvfb: IPC AnyDesk real, compartir real con getDisplayMedia y código + offer, unión real con ontrack y sesión `activa`, aviso de consentimiento con nombre, detener → `terminada`, chat enlaza, teléfono con compartir deshabilitado). Versión 2.5.27. La web es la misma del repo cloud (bundle de Firebase md5 `644f4dddfb52426a0504f5829403cccf`, `www/index.html` md5 `b401805304564c230b6bc9ed6af695c9`). Límite del sandbox: el video no pudo fluir (UDP en loopback bloqueado a nivel de VM, ICE `failed` en ambos lados pese a intercambiarse los 4 candidatos de cada lado); la app avisó correctamente que la red bloquea la conexión directa. Sin builds en esta entrega (otro agente hace APK, escritorio, Drive y GitHub).
 
 ## 2.5.26 — 2026-12-04
 

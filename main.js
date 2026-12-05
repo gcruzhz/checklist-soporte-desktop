@@ -4,12 +4,17 @@
 // window.Desktop.detect() al renderer mediante el preload.
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo } = require('./detect');
+const { execFile } = require('child_process');
+const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo, validarAnydeskId, conectarAnydesk } = require('./detect');
 
 const isSmoke = !!process.env.CHECKLIST_DESKTOP_SMOKE;
+
+// Pantalla remota (277): id de la pantalla elegida en la vista remota
+// (null = la primera). Lo lee setDisplayMediaRequestHandler.
+let pantallaRemotaId = null;
 
 // En este entorno la app corre como root: Chromium se niega a arrancar
 // sin --no-sandbox. Solo se añade en ese caso; en un PC normal no aplica.
@@ -63,6 +68,18 @@ function createWindow() {
 
   win.webContents.on('render-process-gone', (event, details) => {
     console.error('[Checklist Desktop] el proceso del renderer terminó:', details.reason);
+  });
+
+  // Pantalla remota (277): servir la pantalla al getDisplayMedia del
+  // renderer. SOLO video, sin audio; la pantalla elegida en la vista
+  // remota o la primera pantalla. El visor nunca controla nada: esto
+  // solo entrega el video de la pantalla.
+  win.webContents.session.setDisplayMediaRequestHandler((request, callback) => {
+    desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
+      const elegida = sources.find((s) => s.id === pantallaRemotaId) || sources[0];
+      if (!elegida) { callback({}); return; }
+      callback({ video: elegida });
+    }).catch(() => callback({}));
   });
 
   win.loadFile(path.join(__dirname, 'www', 'index.html'));
@@ -171,6 +188,26 @@ ipcMain.handle('desktop-open-external', async (event, url) => {
   const u = String(url || '');
   if (!/^https?:\/\//i.test(u)) throw new Error('URL no permitida');
   await shell.openExternal(u);
+  return true;
+});
+
+// AnyDesk (277): conectar con un equipo por su ID (9-10 dígitos).
+// La validación y el lanzamiento viven en detect.js (conectarAnydesk)
+// para poder probarlos en node; aquí solo se pasan las dependencias
+// reales de Electron.
+ipcMain.handle('desktop-conectar-anydesk', async (event, id) => {
+  if (!validarAnydeskId(id)) throw new Error('ID de AnyDesk inválido: deben ser 9 o 10 dígitos.');
+  return conectarAnydesk(id, { platform: process.platform, execFile, openExternal: (u) => shell.openExternal(u) });
+});
+
+// Pantalla remota (277): listar pantallas para elegir cuál compartir
+// y guardar la elegida (la sirve setDisplayMediaRequestHandler).
+ipcMain.handle('desktop-listar-pantallas', async () => {
+  const sources = await desktopCapturer.getSources({ types: ['screen'] });
+  return sources.map((s) => ({ id: s.id, name: s.name }));
+});
+ipcMain.handle('desktop-elegir-pantalla', async (event, id) => {
+  pantallaRemotaId = String(id || '') || null;
   return true;
 });
 

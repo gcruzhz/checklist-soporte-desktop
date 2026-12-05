@@ -1365,6 +1365,46 @@ function parseAnydeskConf(text) {
   };
 }
 
+// --- AnyDesk: conectar (277) ---
+// Valida el ID (9-10 dígitos, como parseAnydeskId). Devuelve true
+// solo con 9 o 10 dígitos exactos (sin letras ni espacios; los
+// espacios y guiones se ignoran antes de validar).
+function validarAnydeskId(id) {
+  return /^\d{9,10}$/.test(String(id || '').replace(/\D/g, ''));
+}
+
+// Lanza AnyDesk con el ID (277). deps inyectables para pruebas:
+// { platform, execFile, openExternal }. En Windows intenta
+// AnyDesk.exe <id> y cae al esquema anydesk:<id>; fuera de Windows
+// va directo al esquema. Si nada abre (openExternal devuelve false
+// o falla), error claro de que AnyDesk no está instalado. Nunca
+// ejecuta nada con el ID como shell (execFile sin shell, con el ID
+// como argumento único ya validado).
+async function conectarAnydesk(id, deps) {
+  const d = String(id || '').replace(/\D/g, '');
+  if (!validarAnydeskId(d)) throw new Error('ID de AnyDesk inválido: deben ser 9 o 10 dígitos.');
+  const dep = deps || {};
+  const platform = dep.platform || process.platform;
+  const openExternal = dep.openExternal;
+  const execFileFn = dep.execFile;
+  if (platform === 'win32' && execFileFn) {
+    try {
+      await new Promise((resolve, reject) => {
+        execFileFn('AnyDesk.exe', [d], { windowsHide: true }, (err) => (err ? reject(err) : resolve()));
+      });
+      return { metodo: 'exe', id: d };
+    } catch (e) { /* cae al esquema anydesk:<id> */ }
+  }
+  try {
+    if (!openExternal) throw new Error('sin-openExternal');
+    const ok = await openExternal('anydesk:' + d);
+    if (ok === false) throw new Error('openExternal devolvió false');
+    return { metodo: 'url', id: d };
+  } catch (e) {
+    throw new Error('AnyDesk no está instalado en esta PC.');
+  }
+}
+
 // DisplayIcon suele venir como 'C:\...\AnyDesk.exe,0': quita comillas y
 // el sufijo ',N' para quedarse con la ruta del exe.
 function cleanDisplayIcon(v) {
@@ -3739,6 +3779,8 @@ module.exports = {
   parseAnydeskAlias,
   parseAnydeskLocations,
   parseAnydeskConf,
+  validarAnydeskId,
+  conectarAnydesk,
   cleanDisplayIcon,
   parseUninstallNames,
   parseUninstallVersions,

@@ -38,6 +38,12 @@ contextBridge.exposeInMainWorld('Desktop', {
   // solo viaja el id de la revisión y su parámetro.
   revisarEnVivo: (checkId, params) => ipcRenderer.invoke('desktop-revisar-en-vivo', checkId, params || {}),
   solucionarProblemas: (area, accion, params) => ipcRenderer.invoke('desktop-solucionar-problemas', area, accion, params || {}),
+  // AnyDesk (277): conectar con un equipo por su ID (9-10 dígitos).
+  conectarAnydesk: (id) => ipcRenderer.invoke('desktop-conectar-anydesk', id),
+  // Pantalla remota (277): listar pantallas y elegir cuál compartir.
+  // El video lo sirve main con setDisplayMediaRequestHandler.
+  listarPantallas: () => ipcRenderer.invoke('desktop-listar-pantallas'),
+  elegirPantalla: (id) => ipcRenderer.invoke('desktop-elegir-pantalla', id),
   abrirUbicacion: (ruta) => ipcRenderer.invoke('desktop-abrir-ubicacion', ruta),
   openExternal: (url) => ipcRenderer.invoke('desktop-open-external', url),
 });
