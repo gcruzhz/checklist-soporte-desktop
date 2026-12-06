@@ -1,11 +1,15 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.27.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.28.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+
+## 2.5.28 — 2026-12-05
+
+- **Carta Responsiva: texto legal JUSTIFICADO + pase Responsiva → Carta (misma web del repo cloud):** el texto legal de la página 2 del PDF de la Carta ahora va justificado (wrap por ancho real de 528 pt con operador Tw de PDF, 31 líneas con Tw 0–2,5, contenido verbatim, 2 páginas, hueco de firma de 75 pt intacto); el Acuse no cambia (1 página, sin Tw, sin folio). Nuevo botón «📑 Crear Carta Responsiva» en el formulario de Responsiva (visible solo con los 6 datos llenos; se oculta si se vacía uno) y en cada responsiva guardada llenada: abre la Carta prellenada con los 6 campos y el folio se asigna al abrir, como siempre. Tests node `tests/test20278.js` en cloud: **1305 OK / 0 FAIL**. Humo `scripts/smoke-278-resp-carta.js`: **VEREDICTO OK** (Electron real con xvfb: clic real en el botón del formulario con folio 00040 y contador 40→41, PDF real de la Carta guardada con 2 páginas y Tw x31 y firma en la página 2, pase desde una responsiva guardada llenada con folio 00041, Acuse intacto). Versión 2.5.28. La web es la misma del repo cloud (bundle de Firebase md5 `644f4dddfb52426a0504f5829403cccf`, sin cambio; `www/index.html` md5 `b58748ba4ab5ce0c703cc13bff4ca28d`).
 
 ## 2.5.27 — 2026-12-04
 
