@@ -1,11 +1,15 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.28.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.29.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+
+## 2.5.29 — 2026-12-05
+
+- **Módulos activables por el admin (misma web del repo cloud):** en Usuarios hay un panel nuevo «🧩 Módulos» con un interruptor por cada una de las 9 secciones de Inicio — Por preparar, Recibir renta, Entrega Renta, Mantenimientos Preventivos, Responsiva, Acuse Sistemas, Carta Responsiva, Solucionar problemas y Ver pantalla remota (noveno módulo) —. Al apagar un módulo, su botón desaparece de Inicio para los usuarios normales y la guarda de ruta los devuelve a Inicio con aviso; el admin lo sigue viendo atenuado y marcado «Deshabilitado». La config vive en `config/modulos` con suscripción en vivo y caché en localStorage; reglas publicadas. Tests node `tests/test20279.js` en cloud: **1336 OK / 0 FAIL**. Humo `scripts/smoke-279-modulos.js`: **VEREDICTO OK** (Electron real con xvfb: arranque en modo local con versión 2.5.29 y sin 2.5.28, los 9 botones visibles por defecto, caché sembrada con mant+remoto apagados → esos dos botones ocultos y los otros 7 visibles, entrada directa a mant apagado → vuelve a Inicio con el aviso «Este módulo está desactivado por el administrador», entrar a resp activo sí abre su vista, sin caché vuelven los 9 botones y clic real en «Ver pantalla remota» abre su vista; sin errores nuevos de consola). Versión 2.5.29. La web es la misma del repo cloud (bundle de Firebase md5 `bc4d5e99ba4b244750b950787086de8e`, con las funciones nuevas getModulos/setModulo/subscribeModulos; `www/index.html` md5 `0414be902bcf022a2e11a1563ccaf9df`). Artefactos 2.5.29 verificados: AppImage **123.412.361 B md5 `ad7c6f76f7a6ee7f726e9978dc5e9f26`** (https://drive.google.com/file/d/1KtU2B3MzD_RWUeHnQjlHZdEsSAYQDrLn/view?usp=drivesdk); .deb **97.201.316 B md5 `ecdb7ebfc5865a57241748a532c45c1c`** (https://drive.google.com/file/d/1n2GThjDefR44ndcsB9lqvSYmjRpOLr35/view?usp=drivesdk); .rpm **86.278.857 B md5 `9336a9ac24877e6ba8e5fcac3e1ebe59`** (https://drive.google.com/file/d/1xVJjRHVCMgwBNGyihgDrIOpv8FAtbznT/view?usp=drivesdk); Windows portable .exe **99.215.077 B md5 `24c830d9718c49b50dbb2d58c53e01cf`** en ZIP **99.209.198 B md5 `4aa66a2db88dc1aad8dc5935d507d64e`** (https://is.gd/2rYaCF); APK **15.865.870 B md5 `0a120de7880392763bc1f13e3da01479`** (https://drive.google.com/file/d/12sKRXChm-BTvE4vmoPkyvMJljRuMszsD/view?usp=drivesdk). `app.asar` 644 y `.desktop` 644 en los 3 instaladores Linux, cero archivos 660/640; humo como usuario nobody con el AppImage extraído: la app arranca y sigue viva 20 s (no sale con código 1).
 
 ## 2.5.28 — 2026-12-05
 
