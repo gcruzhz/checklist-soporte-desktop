@@ -1,11 +1,14 @@
 # Changelog — Checklist de Soporte (escritorio)
 
-Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.29.
+Cambios de la app de escritorio (Electron) por versión, 2.3.0 → 2.5.30.
 La web que carga es la misma del repo cloud (`www/index.html`); los
 cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+## 2.5.30 — 2026-12-07
+
+- **Creación de usuarios de Alfalab, décimo módulo (misma web del repo cloud):** botón nuevo «Creación de usuarios de Alfalab» en Inicio y vista con dos secciones (Usuario nuevo: Nombre Completo, Departamento, Área; Usuario de referencia: Clave, Nombre completo), envío directo por WhatsApp, formulario en blanco por enlace `alfalab.html?id=<id>` y lista de solicitudes con Excel y archivado; colección nueva `usuariosAlfalab` y reglas publicadas. El módulo es el décimo interruptor del panel «🧩 Módulos» (por defecto activo; apagado se oculta para el analista y la guarda de ruta lo devuelve a Inicio). Tests node `tests/test20280.js` en cloud: **1381 OK / 0 FAIL**. Humo `scripts/smoke-280-alfalab.js`: **VEREDICTO OK** (Electron real con xvfb: arranque en modo local con versión 2.5.30 y sin 2.5.29, los 10 botones visibles por defecto, clic real en «Creación de usuarios de Alfalab» abre la vista con 2 secciones y 5 campos, Guardar y cerrar guarda el borrador y se restaura al reabrir, blanco sin nube avisa, Limpiar conserva el número, caché sembrada con alfalab apagado → botón oculto y guarda de ruta a Inicio, sin caché vuelven los 10 botones; sin errores nuevos de consola). Versión 2.5.30. La web es la misma del repo cloud (bundle de Firebase md5 `d3daeb10d9e26f51ab308aed939c1457`, con las funciones nuevas crearUsuarioAlfalab/subscribeUsuariosAlfalab/archivarUsuarioAlfalab; `www/index.html` md5 `88d35dfb24a739ec9e247896adc4e52b`). Artefactos 2.5.30 verificados: AppImage **123.412.033 B md5 `5a80007a3a0c2fb4f37b99f48a7bbc04`** (https://drive.google.com/file/d/1cN1QoCBG5w3GPUNFY8Dw9ylflN0SzR4P/view?usp=drivesdk); .deb **97.203.176 B md5 `5b214cb4a0a0cffbbc79db1fe5c16832`** (https://drive.google.com/file/d/1IOTYOMj7ogrh7BdWpbJjmRJrl3XiK8oJ/view?usp=drivesdk); .rpm **86.256.821 B md5 `f3ca9dba98564df00ae7e929920a013b`** (https://drive.google.com/file/d/1NpLHIyqd_HTcdEZRKjNHKqNwSoMVy0bj/view?usp=drivesdk); Windows portable .exe **99.216.264 B md5 `e305795c95b378bd8011d02907785e6c`** en ZIP **99.210.334 B md5 `d3dc34e896e8d5a6221fc3f5c156fd2c`** (https://is.gd/YvHhQi); APK **15.868.022 B md5 `62907e184026357a8e73812fbc087bae`** (https://drive.google.com/file/d/1eUJd-BxQKq7EFRaJkscdFFg22nsGOFAG/view?usp=drivesdk). `app.asar` 644 y `.desktop` 644 en los 3 instaladores Linux, cero archivos 660/640; humo como usuario nobody con el AppImage extraído: la app arranca y sigue viva 22 s (no sale con código 1).
 
 ## 2.5.29 — 2026-12-05
 
