@@ -154,6 +154,14 @@
 // decide. Ninguno de estos datos es un punto del checklist (no marca
 // ningún t*). t9 además guarda detalles.impresora con el nombre de la
 // primera impresora real (la app lo lee para el mantenimiento).
+// 2.5.32: BitLocker (solo lectura, volumen del sistema) en
+// detalles.bitlocker { disponible, activado (true|false|null),
+// estadoProteccion, estadoVolumen, porcentajeCifrado, volumen, fuente,
+// requiereAdmin, detalle } vía Get-BitLockerVolume con respaldo
+// manage-bde -status; si no se puede verificar, activado=null (nunca se
+// afirma apagado). Y limpiarMenuInicio(): quita anclados y
+// recomendaciones de Windows 11 para el usuario actual, con respaldo
+// recuperable, sin borrar programas ni archivos (ver más abajo).
 'use strict';
 
 const { execFile } = require('child_process');
@@ -1418,6 +1426,153 @@ function parseOsppLicensed(output) {
   return /LICENSE STATUS:\s*---LICENSED---/i.test(String(output || ''));
 }
 
+
+// --- BitLocker (282): SOLO LECTURA, volumen del sistema ---
+// Get-BitLockerVolume (preferido) y respaldo manage-bde -status.
+// Resultado estructurado y sincronizable (detalles.bitlocker):
+// { disponible, activado: true|false|null, estadoProteccion:
+// 'activada'|'desactivada'|'desconocida', estadoVolumen:
+// 'cifrado'|'descifrado'|'cifrando'|'descifrando'|'desconocido',
+// porcentajeCifrado: número|null, volumen: 'C:', fuente,
+// requiereAdmin: bool, detalle: string }
+// activado=null cuando no se pudo verificar (cmdlet ausente, sin
+// permiso de administrador, error): nunca se afirma que está apagado.
+const PS_BITLOCKER = `try { if (-not (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue)) { 'BITLOCKER|NO-CMDLET' } else { $v = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop; "BITLOCKER|$($v.MountPoint)|$($v.VolumeStatus)|$($v.ProtectionStatus)|$($v.EncryptionPercentage)|$($v.EncryptionMethod)" } } catch { "BITLOCKER|ERROR|$($_.Exception.Message)" }`;
+function bitlockerNoVerificado(detalle, requiereAdmin, fuente) {
+  return {
+    disponible: false,
+    activado: null,
+    estadoProteccion: 'desconocida',
+    estadoVolumen: 'desconocido',
+    porcentajeCifrado: null,
+    volumen: '',
+    fuente: fuente || '',
+    requiereAdmin: !!requiereAdmin,
+    detalle: detalle || 'no se pudo verificar',
+  };
+}
+function bitlockerRequiereAdmin(texto) {
+  return /administrat|access.*denied|acceso denegado|privileg|permission|permiso|0x80070005|denied/i.test(String(texto || ''));
+}
+function parseBitLockerOutput(output) {
+  const lines = splitLines(output);
+  const line = lines.find((l) => l.indexOf('BITLOCKER|') === 0);
+  if (!line) return bitlockerNoVerificado('sin respuesta de Get-BitLockerVolume', false, 'Get-BitLockerVolume');
+  const parts = line.split('|');
+  if (parts[1] === 'NO-CMDLET') return bitlockerNoVerificado('Get-BitLockerVolume no está disponible', false, 'Get-BitLockerVolume');
+  if (parts[1] === 'ERROR') {
+    const msg = parts.slice(2).join('|').trim();
+    return bitlockerNoVerificado(msg || 'error al leer BitLocker', bitlockerRequiereAdmin(msg), 'Get-BitLockerVolume');
+  }
+  const volumen = str(parts[1]).trim();
+  const volumeStatus = str(parts[2]).trim();
+  const protectionStatus = str(parts[3]).trim();
+  const pctRaw = str(parts[4]).trim().replace(',', '.');
+  const pct = pctRaw === '' ? null : Number(pctRaw);
+  const porcentajeCifrado = pct !== null && Number.isFinite(pct) ? Math.round(pct) : null;
+  let estadoVolumen = 'desconocido';
+  if (/FullyEncrypted/i.test(volumeStatus)) estadoVolumen = 'cifrado';
+  else if (/FullyDecrypted/i.test(volumeStatus)) estadoVolumen = 'descifrado';
+  else if (/EncryptionInProgress/i.test(volumeStatus)) estadoVolumen = 'cifrando';
+  else if (/DecryptionInProgress/i.test(volumeStatus)) estadoVolumen = 'descifrando';
+  let estadoProteccion = 'desconocida';
+  if (/^On$/i.test(protectionStatus)) estadoProteccion = 'activada';
+  else if (/^Off$/i.test(protectionStatus)) estadoProteccion = 'desactivada';
+  let activado = null;
+  if (estadoVolumen === 'cifrado' || estadoVolumen === 'cifrando' || estadoVolumen === 'descifrando') activado = true;
+  else if (estadoVolumen === 'descifrado') activado = false;
+  else if (estadoProteccion === 'activada') activado = true;
+  if (activado === null) return bitlockerNoVerificado('estado no reconocido: ' + volumeStatus, false, 'Get-BitLockerVolume');
+  return {
+    disponible: true,
+    activado,
+    estadoProteccion,
+    estadoVolumen,
+    porcentajeCifrado,
+    volumen,
+    fuente: 'Get-BitLockerVolume',
+    requiereAdmin: false,
+    detalle: volumeStatus,
+  };
+}
+// manage-bde -status (respaldo): salida en inglés o español.
+function parseManageBdeOutput(output) {
+  const text = String(output || '');
+  if (!text.trim()) return bitlockerNoVerificado('sin respuesta de manage-bde', false, 'manage-bde');
+  if (/ERROR|denied|denegado|administrat/i.test(text) && !/Percentage Encrypted|Porcentaje cifrado/i.test(text)) {
+    const first = splitLines(text)[0] || 'error de manage-bde';
+    return bitlockerNoVerificado(first.slice(0, 160), bitlockerRequiereAdmin(text), 'manage-bde');
+  }
+  const volMatch = text.match(/(?:Volume|Volumen)\s+([A-Za-z]:)/i);
+  const pctMatch = text.match(/(?:Percentage Encrypted|Porcentaje cifrado)\s*:\s*([\d.,]+)\s*%/i);
+  const convMatch = text.match(/(?:Conversion Status|Estado de conversi[oó]n)\s*:\s*(.+)/i);
+  const protMatch = text.match(/(?:Protection Status|Estado de protecci[oó]n)\s*:\s*(.+)/i);
+  if (!pctMatch && !convMatch && !protMatch) {
+    return bitlockerNoVerificado('salida de manage-bde no reconocida', bitlockerRequiereAdmin(text), 'manage-bde');
+  }
+  const porcentajeCifrado = pctMatch ? Math.round(Number(pctMatch[1].replace(',', '.'))) : null;
+  const conv = convMatch ? convMatch[1].trim() : '';
+  const prot = protMatch ? protMatch[1].trim() : '';
+  let estadoVolumen = 'desconocido';
+  if (/Fully Encrypted|Totalmente cifrado/i.test(conv)) estadoVolumen = 'cifrado';
+  else if (/Fully Decrypted|Totalmente descifrado/i.test(conv)) estadoVolumen = 'descifrado';
+  else if (/Encryption in Progress|Cifrado en curso/i.test(conv)) estadoVolumen = 'cifrando';
+  else if (/Decryption in Progress|Descifrado en curso/i.test(conv)) estadoVolumen = 'descifrando';
+  else if (porcentajeCifrado === 100) estadoVolumen = 'cifrado';
+  else if (porcentajeCifrado === 0) estadoVolumen = 'descifrado';
+  else if (porcentajeCifrado !== null) estadoVolumen = 'cifrando';
+  let estadoProteccion = 'desconocida';
+  if (/Protection On|Protecci[oó]n activada/i.test(prot)) estadoProteccion = 'activada';
+  else if (/Protection Off|Protecci[oó]n desactivada/i.test(prot)) estadoProteccion = 'desactivada';
+  let activado = null;
+  if (estadoVolumen === 'cifrado' || estadoVolumen === 'cifrando' || estadoVolumen === 'descifrando') activado = true;
+  else if (estadoVolumen === 'descifrado') activado = false;
+  else if (estadoProteccion === 'activada') activado = true;
+  if (activado === null) return bitlockerNoVerificado('estado no reconocido', false, 'manage-bde');
+  return {
+    disponible: true,
+    activado,
+    estadoProteccion,
+    estadoVolumen,
+    porcentajeCifrado,
+    volumen: volMatch ? volMatch[1].toUpperCase() : '',
+    fuente: 'manage-bde',
+    requiereAdmin: false,
+    detalle: conv || prot,
+  };
+}
+async function detectBitLocker(overrides = {}) {
+  const platform = overrides.platform || process.platform;
+  if (platform !== 'win32') return bitlockerNoVerificado('BitLocker solo está disponible en Windows', false, '');
+  const runPs = overrides.runPs || runPowerShell;
+  const runCmd = overrides.runCmd || runCommand;
+  let drive = str(overrides.systemDrive || process.env.SystemDrive || 'C:').trim();
+  if (!/^[A-Za-z]:$/.test(drive)) drive = 'C:';
+  let primero = null;
+  try {
+    const out = await withTimeout(runPs(PS_BITLOCKER), CHECK_TIMEOUT_MS);
+    primero = parseBitLockerOutput(out);
+    if (primero.disponible) return primero;
+  } catch (e) {
+    primero = bitlockerNoVerificado(str(e && e.message ? e.message : e).slice(0, 160), bitlockerRequiereAdmin(e && e.message), 'Get-BitLockerVolume');
+  }
+  try {
+    const out2 = await withTimeout(runCmd('manage-bde', ['-status', drive]), CHECK_TIMEOUT_MS);
+    const segundo = parseManageBdeOutput(out2);
+    if (segundo.disponible) return segundo;
+    if (segundo.requiereAdmin || (primero && primero.requiereAdmin)) {
+      return bitlockerNoVerificado('requiere administrador', true, segundo.fuente || 'manage-bde');
+    }
+    return segundo;
+  } catch (e) {
+    const msg = str(e && e.message ? e.message : e);
+    if (bitlockerRequiereAdmin(msg) || (primero && primero.requiereAdmin)) {
+      return bitlockerNoVerificado('requiere administrador', true, 'manage-bde');
+    }
+    return primero || bitlockerNoVerificado(msg.slice(0, 160), false, 'manage-bde');
+  }
+}
+
 // --- Ejecución real (PowerShell / cscript) ---
 
 function runPowerShell(script) {
@@ -2075,6 +2230,18 @@ async function detectChecks(overrides = {}) {
     }
 
     if (isWin) {
+      // BitLocker (282): solo lectura, volumen del sistema; va en
+      // detalles.bitlocker aunque no se pueda verificar (activado=null
+      // y detalle claro), para que la tarjeta lo diga sin inventar.
+      tasks.push(
+        (async () => {
+          try {
+            detalles.bitlocker = await detectBitLocker({ platform, runPs, runCmd, systemDrive: overrides.systemDrive });
+          } catch (e) {
+            detalles.bitlocker = bitlockerNoVerificado('no se pudo verificar', false, '');
+          }
+        })()
+      );
       // versiones.so (Windows, 2.3.6): registro primero (rápido, con
       // UBR) -> 'Windows 11 Pro 26H2 (compilación 26200.6899)'; si el
       // registro viene vacío, CimInstance; si también falla,
@@ -3763,6 +3930,120 @@ async function solucionarProblemas(area, accion, params, overrides) {
   }
 }
 
+
+// --- Limpiar menú Inicio de Windows 11 (282) ---
+// Quita las apps ancladas y limpia/oculta Recomendaciones para el
+// usuario ACTUAL (sin UAC): LayoutModification.json con pinnedList []
+// + ConfigureStartPins con pinnedList [] (HKCU PolicyManager) +
+// HideRecommendedSection y Start_TrackProgs / Start_TrackDocs /
+// Start_IrisRecommendations en 0 (HKCU Explorer\Advanced). Respalda
+// LayoutModification.json y start2.bin con marca de tiempo en
+// %LOCALAPPDATA%\ChecklistSoporte\respaldo-menu-inicio\<fecha>\ antes
+// de reemplazarlos/borrarlos, y reinicia solo el proceso del menú
+// Inicio (StartMenuExperienceHost; Windows lo relanza al abrir Inicio).
+// NO borra programas ni archivos del usuario: el único Remove-Item es
+// sobre la ruta exacta de start2.bin (sin comodines ni -Recurse), que
+// Windows regenera. La confirmación la pide la app (showConfirm)
+// antes de llamar aquí. Puede requerir cerrar sesión/reiniciar para
+// verse completo.
+const LIMPIAR_INICIO_TIMEOUT_MS = 60000;
+function buildLimpiarMenuInicioScript() {
+  return [
+    "$ErrorActionPreference = 'Continue'",
+    "$pasos = @(); $avisos = @(); $respaldos = @()",
+    "$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'",
+    "$backupDir = Join-Path $env:LOCALAPPDATA ('ChecklistSoporte\\respaldo-menu-inicio\\' + $stamp)",
+    "try { New-Item -ItemType Directory -Path $backupDir -Force | Out-Null } catch { $avisos += 'No se pudo crear la carpeta de respaldo.' }",
+    "$shellDir = Join-Path $env:LOCALAPPDATA 'Microsoft\\Windows\\Shell'",
+    "$layout = Join-Path $shellDir 'LayoutModification.json'",
+    "try {",
+    "  if (-not (Test-Path -LiteralPath $shellDir)) { New-Item -ItemType Directory -Path $shellDir -Force | Out-Null }",
+    "  if (Test-Path -LiteralPath $layout) { $dest = Join-Path $backupDir ('LayoutModification-' + $stamp + '.json'); Copy-Item -LiteralPath $layout -Destination $dest -Force; $respaldos += $dest }",
+    "  $json = '{\"pinnedList\":[]}'",
+    "  [System.IO.File]::WriteAllText($layout, $json, (New-Object System.Text.UTF8Encoding($false)))",
+    "  $pasos += 'Anclados vacíos (LayoutModification.json con pinnedList []).'",
+    "} catch { $avisos += ('No se pudo escribir LayoutModification.json: ' + $_.Exception.Message) }",
+    "try {",
+    "  $startKey = 'HKCU:\\Software\\Microsoft\\PolicyManager\\current\\device\\Start'",
+    "  if (-not (Test-Path $startKey)) { New-Item -Path $startKey -Force | Out-Null }",
+    "  New-ItemProperty -Path $startKey -Name 'ConfigureStartPins' -Value '{\"pinnedList\":[]}' -PropertyType String -Force | Out-Null",
+    "  New-ItemProperty -Path $startKey -Name 'HideRecommendedSection' -Value 1 -PropertyType DWord -Force | Out-Null",
+    "  $pasos += 'ConfigureStartPins vacío y Recomendaciones ocultas (HideRecommendedSection).'",
+    "} catch { $avisos += ('No se pudo escribir ConfigureStartPins/HideRecommendedSection: ' + $_.Exception.Message) }",
+    "try {",
+    "  $advKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'",
+    "  foreach ($n in @('Start_TrackProgs','Start_TrackDocs','Start_IrisRecommendations')) { New-ItemProperty -Path $advKey -Name $n -Value 0 -PropertyType DWord -Force | Out-Null }",
+    "  $pasos += 'Recomendaciones desactivadas (Start_TrackProgs, Start_TrackDocs, Start_IrisRecommendations en 0).'",
+    "} catch { $avisos += ('No se pudieron desactivar las recomendaciones: ' + $_.Exception.Message) }",
+    "$start2 = Join-Path $env:LOCALAPPDATA 'Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\LocalState\\start2.bin'",
+    "try { Stop-Process -Name 'StartMenuExperienceHost' -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800; $pasos += 'Proceso del menú Inicio reiniciado (StartMenuExperienceHost).' } catch { $avisos += 'No se pudo reiniciar el proceso del menú Inicio.' }",
+    "try {",
+    "  if (Test-Path -LiteralPath $start2) {",
+    "    $dest2 = Join-Path $backupDir ('start2-' + $stamp + '.bin')",
+    "    Copy-Item -LiteralPath $start2 -Destination $dest2 -Force; $respaldos += $dest2",
+    "    Remove-Item -LiteralPath $start2 -Force",
+    "    $pasos += 'start2.bin respaldado y regenerado por Windows (sin anclados previos).'",
+    "  } else { $pasos += 'Sin start2.bin previo: Windows lo creará limpio.' }",
+    "} catch { $avisos += ('No se pudo respaldar/regenerar start2.bin: ' + $_.Exception.Message) }",
+    "foreach ($p in $pasos) { 'PASO|' + $p }",
+    "foreach ($a in $avisos) { 'AVISO|' + $a }",
+    "foreach ($r in $respaldos) { 'RESPALDO|' + $r }",
+    "if ($avisos.Count -eq 0) { 'INICIO-OK' } elseif ($pasos.Count -gt 0) { 'INICIO-PARCIAL' } else { 'INICIO-ERROR' }",
+  ].join("\n");
+}
+function parseLimpiarMenuInicioOutput(output) {
+  const pasos = [];
+  const advertencias = [];
+  const respaldos = [];
+  let estado = '';
+  splitLines(output).forEach((line) => {
+    if (line.indexOf('PASO|') === 0) pasos.push(line.slice(5));
+    else if (line.indexOf('AVISO|') === 0) advertencias.push(line.slice(6));
+    else if (line.indexOf('RESPALDO|') === 0) respaldos.push(line.slice(9));
+    else if (line === 'INICIO-OK') estado = 'ok';
+    else if (line === 'INICIO-PARCIAL') estado = 'parcial';
+    else if (line === 'INICIO-ERROR') estado = 'error';
+  });
+  return {
+    ok: estado === 'ok',
+    parcial: estado === 'parcial',
+    pasos,
+    advertencias,
+    respaldos,
+    requiereCerrarSesion: true,
+    error: estado === 'error' ? 'No se pudo aplicar ningún paso de la limpieza.' : '',
+  };
+}
+async function limpiarMenuInicio(overrides = {}) {
+  const platform = overrides.platform || process.platform;
+  if (platform !== 'win32') {
+    return {
+      ok: false,
+      parcial: false,
+      pasos: [],
+      advertencias: ['Solo está disponible en la app de escritorio de Windows.'],
+      respaldos: [],
+      requiereCerrarSesion: false,
+      error: 'Limpiar el menú Inicio solo está disponible en Windows.',
+    };
+  }
+  const runLong = overrides.runPsLong || runPowerShellLong;
+  try {
+    const out = await runLong(buildLimpiarMenuInicioScript(), LIMPIAR_INICIO_TIMEOUT_MS);
+    return parseLimpiarMenuInicioOutput(out);
+  } catch (e) {
+    return {
+      ok: false,
+      parcial: false,
+      pasos: [],
+      advertencias: [],
+      respaldos: [],
+      requiereCerrarSesion: false,
+      error: 'No se pudo limpiar el menú Inicio: ' + str(e && e.message ? e.message : e).slice(0, 200),
+    };
+  }
+}
+
 module.exports = {
   detectMachine,
   detectChecks,
@@ -3893,6 +4174,14 @@ module.exports = {
   dirSizeMB,
   diagnosticarProblemas,
   solucionarProblemas,
+  PS_BITLOCKER,
+  parseBitLockerOutput,
+  parseManageBdeOutput,
+  detectBitLocker,
+  buildLimpiarMenuInicioScript,
+  parseLimpiarMenuInicioOutput,
+  limpiarMenuInicio,
+  LIMPIAR_INICIO_TIMEOUT_MS,
   ALLOWED_CHECK_IDS: Array.from(ALLOWED_CHECK_IDS),
   CHECK_TIMEOUT_MS,
   HOTFIX_MAX_DAYS,

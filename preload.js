@@ -40,6 +40,9 @@ contextBridge.exposeInMainWorld('Desktop', {
   solucionarProblemas: (area, accion, params) => ipcRenderer.invoke('desktop-solucionar-problemas', area, accion, params || {}),
   // AnyDesk (277): conectar con un equipo por su ID (9-10 dígitos).
   conectarAnydesk: (id) => ipcRenderer.invoke('desktop-conectar-anydesk', id),
+  // Limpiar menú Inicio de Windows 11 (282): solo Windows; la
+  // confirmación la pide la app antes de llamar.
+  limpiarMenuInicio: () => ipcRenderer.invoke('desktop-limpiar-menu-inicio'),
   // Pantalla remota (277): listar pantallas y elegir cuál compartir.
   // El video lo sirve main con setDisplayMediaRequestHandler.
   listarPantallas: () => ipcRenderer.invoke('desktop-listar-pantallas'),

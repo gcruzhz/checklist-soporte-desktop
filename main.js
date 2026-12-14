@@ -8,7 +8,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog, desktopCapturer } = require(
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
-const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo, validarAnydeskId, conectarAnydesk } = require('./detect');
+const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo, validarAnydeskId, conectarAnydesk, limpiarMenuInicio } = require('./detect');
 
 const isSmoke = !!process.env.CHECKLIST_DESKTOP_SMOKE;
 
@@ -199,6 +199,11 @@ ipcMain.handle('desktop-conectar-anydesk', async (event, id) => {
   if (!validarAnydeskId(id)) throw new Error('ID de AnyDesk inválido: deben ser 9 o 10 dígitos.');
   return conectarAnydesk(id, { platform: process.platform, execFile, openExternal: (u) => shell.openExternal(u) });
 });
+
+// Limpiar menú Inicio de Windows 11 (282): la confirmación ya la
+// pidió la app (modal showConfirm) antes de llamar. Sin UAC: cambios
+// del usuario actual con respaldo recuperable (ver detect.js).
+ipcMain.handle('desktop-limpiar-menu-inicio', async () => limpiarMenuInicio({ platform: process.platform }));
 
 // Pantalla remota (277): listar pantallas para elegir cuál compartir
 // y guardar la elegida (la sirve setDisplayMediaRequestHandler).
