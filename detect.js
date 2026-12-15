@@ -1427,18 +1427,48 @@ function parseOsppLicensed(output) {
 }
 
 
-// --- BitLocker (282): SOLO LECTURA, volumen del sistema ---
-// Get-BitLockerVolume (preferido) y respaldo manage-bde -status.
+// --- BitLocker (282, corregido en 283): SOLO LECTURA, volumen del
+// sistema. Tres vías en orden: Get-BitLockerVolume, CIM
+// (Win32_EncryptableVolume, root\cimv2\security\
+// microsoftvolumeencryption) y respaldo manage-bde -status.
 // Resultado estructurado y sincronizable (detalles.bitlocker):
 // { disponible, activado: true|false|null, estadoProteccion:
 // 'activada'|'desactivada'|'desconocida', estadoVolumen:
 // 'cifrado'|'descifrado'|'cifrando'|'descifrando'|'desconocido',
 // porcentajeCifrado: número|null, volumen: 'C:', fuente,
-// requiereAdmin: bool, detalle: string }
-// activado=null cuando no se pudo verificar (cmdlet ausente, sin
-// permiso de administrador, error): nunca se afirma que está apagado.
-const PS_BITLOCKER = `try { if (-not (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue)) { 'BITLOCKER|NO-CMDLET' } else { $v = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop; "BITLOCKER|$($v.MountPoint)|$($v.VolumeStatus)|$($v.ProtectionStatus)|$($v.EncryptionPercentage)|$($v.EncryptionMethod)" } } catch { "BITLOCKER|ERROR|$($_.Exception.Message)" }`;
-function bitlockerNoVerificado(detalle, requiereAdmin, fuente) {
+// requiereAdmin: bool, motivo: ''|'sinPermisos'|'sinBitLocker'|'error',
+// elevado: true|false|null, detalle: string }
+// activado=null cuando no se pudo verificar: nunca se afirma apagado.
+//
+// 283 (reporte en PC real: «requiere administrador» AUN ejecutando como
+// administrador). Causas que la 282 no distinguía y etiquetaba todas
+// como falta de admin:
+//  1) La regex de admin (/administrat|denied|.../) coincidía con
+//     cualquier texto que mencionara «administrador» — p. ej. la NOTA
+//     de manage-bde («debe tener privilegios de administrador») que
+//     acompaña también a errores de otra causa (edición Home sin
+//     BitLocker completo, servicio detenido, política) — y el flujo
+//     convertía eso en el mensaje genérico «requiere administrador»
+//     perdiendo el error real.
+//  2) Edición Home: no trae el cmdlet Get-BitLockerVolume y
+//     manage-bde responde error aunque haya admin; la 282 lo
+//     reportaba como falta de permisos.
+//  3) La salida de manage-bde en español llega en página de códigos
+//     OEM y Node la decodifica como UTF-8: «protección/conversión»
+//     llegan con mojibake y las regex con acento fallaban (solo el
+//     porcentaje, sin acento, salvaba el parseo).
+// Corrección: cada script de PowerShell reporta si el proceso va
+// ELEVADO de verdad (IsInRole Administrator) y la clasificación final
+// usa ese dato: «requiere administrador» (motivo sinPermisos) solo si
+// NO va elevado (o no se sabe y el error es de acceso denegado); si va
+// elevado y aun así falla, el motivo es sinBitLocker (cmdlet/namespace
+// ausentes, característica no disponible) o error con el detalle real.
+// El parseo de manage-bde es independiente del idioma y de acentos:
+// normaliza diacríticos/mojibake y cae al porcentaje numérico.
+const PS_ELEVADO = `([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`;
+const PS_BITLOCKER = `$elev = ${PS_ELEVADO}; try { if (-not (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue)) { "BITLOCKER|NO-CMDLET|ELEV=$elev" } else { $v = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop; "BITLOCKER|$($v.MountPoint)|$($v.VolumeStatus)|$($v.ProtectionStatus)|$($v.EncryptionPercentage)|$($v.EncryptionMethod)|ELEV=$elev" } } catch { "BITLOCKER|ERROR|$($_.Exception.Message)|ELEV=$elev" }`;
+const PS_BITLOCKER_CIM = `$elev = ${PS_ELEVADO}; try { $v = Get-CimInstance -Namespace 'root\\cimv2\\security\\microsoftvolumeencryption' -ClassName Win32_EncryptableVolume -ErrorAction Stop | Where-Object { $_.DriveLetter -eq $env:SystemDrive } | Select-Object -First 1; if (-not $v) { "BITLOCKER-CIM|SIN-VOLUMEN|ELEV=$elev" } else { $cs = Invoke-CimMethod -InputObject $v -MethodName GetConversionStatus -ErrorAction Stop; "BITLOCKER-CIM|$($v.DriveLetter)|$($cs.ConversionStatus)|$($v.ProtectionStatus)|$($cs.EncryptionPercentage)|ELEV=$elev" } } catch { "BITLOCKER-CIM|ERROR|$($_.Exception.Message)|ELEV=$elev" }`;
+function bitlockerNoVerificado(detalle, requiereAdmin, fuente, motivo, elevado) {
   return {
     disponible: false,
     activado: null,
@@ -1448,21 +1478,48 @@ function bitlockerNoVerificado(detalle, requiereAdmin, fuente) {
     volumen: '',
     fuente: fuente || '',
     requiereAdmin: !!requiereAdmin,
+    motivo: motivo || (requiereAdmin ? 'sinPermisos' : 'error'),
+    elevado: elevado === true || elevado === false ? elevado : null,
     detalle: detalle || 'no se pudo verificar',
   };
 }
+// Solo acceso denegado de verdad; ya NO basta que el texto mencione
+// «administrador» (la nota de manage-bde lo menciona siempre).
+function bitlockerAccesoDenegado(texto) {
+  return /0x80070005|access is denied|acceso denegado|access.*denied|denied.*access|se denego el acceso|privilegios de administrador|administrator privileges are required|administrative rights|requiere.*administrador|requires elevation|elevacion requerida/i.test(bitlockerSinAcentos(texto));
+}
 function bitlockerRequiereAdmin(texto) {
-  return /administrat|access.*denied|acceso denegado|privileg|permission|permiso|0x80070005|denied/i.test(String(texto || ''));
+  return bitlockerAccesoDenegado(texto);
+}
+function bitlockerSinBitLocker(texto) {
+  return /no esta disponible|not available|no disponible|not supported|no es compatible|no se admite|0x80310000|feature.*not.*(available|installed)|caracteristica.*no|namespace.*(invalid|no valido)|invalid namespace|clase no valida|invalid class/i.test(bitlockerSinAcentos(texto));
+}
+// Quita acentos y el carácter de reemplazo del mojibake OEM->UTF-8
+// para comparar palabras clave en cualquier idioma/codificación.
+function bitlockerSinAcentos(texto) {
+  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\ufffd/g, '');
+}
+function bitlockerElevadoDe(texto) {
+  const m = String(texto || '').match(/ELEV=(true|false|1|0)/i);
+  if (!m) return null;
+  return /^(true|1)$/i.test(m[1]);
+}
+function bitlockerMotivoError(msg, elevado) {
+  if (bitlockerSinBitLocker(msg)) return 'sinBitLocker';
+  if (bitlockerAccesoDenegado(msg)) return elevado === true ? 'error' : 'sinPermisos';
+  return 'error';
 }
 function parseBitLockerOutput(output) {
   const lines = splitLines(output);
   const line = lines.find((l) => l.indexOf('BITLOCKER|') === 0);
-  if (!line) return bitlockerNoVerificado('sin respuesta de Get-BitLockerVolume', false, 'Get-BitLockerVolume');
+  if (!line) return bitlockerNoVerificado('sin respuesta de Get-BitLockerVolume', false, 'Get-BitLockerVolume', 'error', bitlockerElevadoDe(output));
+  const elevado = bitlockerElevadoDe(line);
   const parts = line.split('|');
-  if (parts[1] === 'NO-CMDLET') return bitlockerNoVerificado('Get-BitLockerVolume no está disponible', false, 'Get-BitLockerVolume');
+  if (parts[1] === 'NO-CMDLET') return bitlockerNoVerificado('Get-BitLockerVolume no está disponible', false, 'Get-BitLockerVolume', 'sinBitLocker', elevado);
   if (parts[1] === 'ERROR') {
-    const msg = parts.slice(2).join('|').trim();
-    return bitlockerNoVerificado(msg || 'error al leer BitLocker', bitlockerRequiereAdmin(msg), 'Get-BitLockerVolume');
+    const msg = parts.slice(2).join('|').replace(/\|?ELEV=(true|false|1|0)\s*$/i, '').trim();
+    const motivo = bitlockerMotivoError(msg, elevado);
+    return bitlockerNoVerificado(msg || 'error al leer BitLocker', motivo === 'sinPermisos', 'Get-BitLockerVolume', motivo, elevado);
   }
   const volumen = str(parts[1]).trim();
   const volumeStatus = str(parts[2]).trim();
@@ -1482,7 +1539,7 @@ function parseBitLockerOutput(output) {
   if (estadoVolumen === 'cifrado' || estadoVolumen === 'cifrando' || estadoVolumen === 'descifrando') activado = true;
   else if (estadoVolumen === 'descifrado') activado = false;
   else if (estadoProteccion === 'activada') activado = true;
-  if (activado === null) return bitlockerNoVerificado('estado no reconocido: ' + volumeStatus, false, 'Get-BitLockerVolume');
+  if (activado === null) return bitlockerNoVerificado('estado no reconocido: ' + volumeStatus, false, 'Get-BitLockerVolume', 'error', elevado);
   return {
     disponible: true,
     activado,
@@ -1492,24 +1549,85 @@ function parseBitLockerOutput(output) {
     volumen,
     fuente: 'Get-BitLockerVolume',
     requiereAdmin: false,
+    motivo: '',
+    elevado,
     detalle: volumeStatus,
   };
 }
-// manage-bde -status (respaldo): salida en inglés o español.
+// CIM Win32_EncryptableVolume: ConversionStatus 0=descifrado,
+// 1=cifrado, 2=cifrando, 3=descifrando, 4=cifrado en pausa,
+// 5=descifrado en pausa; ProtectionStatus 0=desactivada, 1=activada,
+// 2=desconocida. También acepta los nombres si vinieran como texto.
+function parseBitLockerCimOutput(output) {
+  const lines = splitLines(output);
+  const line = lines.find((l) => l.indexOf('BITLOCKER-CIM|') === 0);
+  if (!line) return bitlockerNoVerificado('sin respuesta de Win32_EncryptableVolume', false, 'Win32_EncryptableVolume', 'error', bitlockerElevadoDe(output));
+  const elevado = bitlockerElevadoDe(line);
+  const parts = line.split('|');
+  if (parts[1] === 'SIN-VOLUMEN') return bitlockerNoVerificado('Win32_EncryptableVolume no reporta el volumen del sistema', false, 'Win32_EncryptableVolume', 'sinBitLocker', elevado);
+  if (parts[1] === 'ERROR') {
+    const msg = parts.slice(2).join('|').replace(/\|?ELEV=(true|false|1|0)\s*$/i, '').trim();
+    const motivo = bitlockerMotivoError(msg, elevado);
+    return bitlockerNoVerificado(msg || 'error al leer Win32_EncryptableVolume', motivo === 'sinPermisos', 'Win32_EncryptableVolume', motivo, elevado);
+  }
+  const volumen = str(parts[1]).trim();
+  const convRaw = str(parts[2]).trim();
+  const protRaw = str(parts[3]).trim();
+  const pctRaw = str(parts[4]).trim().replace(',', '.');
+  const pct = pctRaw === '' ? null : Number(pctRaw);
+  const porcentajeCifrado = pct !== null && Number.isFinite(pct) ? Math.round(pct) : null;
+  let estadoVolumen = 'desconocido';
+  if (convRaw === '1' || /FullyEncrypted/i.test(convRaw)) estadoVolumen = 'cifrado';
+  else if (convRaw === '0' || /FullyDecrypted/i.test(convRaw)) estadoVolumen = 'descifrado';
+  else if (convRaw === '2' || convRaw === '4' || /EncryptionInProgress|EncryptionPaused/i.test(convRaw)) estadoVolumen = 'cifrando';
+  else if (convRaw === '3' || convRaw === '5' || /DecryptionInProgress|DecryptionPaused/i.test(convRaw)) estadoVolumen = 'descifrando';
+  let estadoProteccion = 'desconocida';
+  if (protRaw === '1' || /^On$/i.test(protRaw)) estadoProteccion = 'activada';
+  else if (protRaw === '0' || /^Off$/i.test(protRaw)) estadoProteccion = 'desactivada';
+  let activado = null;
+  if (estadoVolumen === 'cifrado' || estadoVolumen === 'cifrando' || estadoVolumen === 'descifrando') activado = true;
+  else if (estadoVolumen === 'descifrado') activado = false;
+  else if (estadoProteccion === 'activada') activado = true;
+  if (activado === null) return bitlockerNoVerificado('estado CIM no reconocido: ' + convRaw, false, 'Win32_EncryptableVolume', 'error', elevado);
+  return {
+    disponible: true,
+    activado,
+    estadoProteccion,
+    estadoVolumen,
+    porcentajeCifrado,
+    volumen,
+    fuente: 'Win32_EncryptableVolume',
+    requiereAdmin: false,
+    motivo: '',
+    elevado,
+    detalle: 'ConversionStatus ' + convRaw,
+  };
+}
+// manage-bde -status (respaldo): salida en inglés o español, con o
+// sin acentos (mojibake OEM incluido). Independiente del idioma: el
+// porcentaje numérico manda si las palabras clave no aparecen.
 function parseManageBdeOutput(output) {
-  const text = String(output || '');
-  if (!text.trim()) return bitlockerNoVerificado('sin respuesta de manage-bde', false, 'manage-bde');
-  if (/ERROR|denied|denegado|administrat/i.test(text) && !/Percentage Encrypted|Porcentaje cifrado/i.test(text)) {
-    const first = splitLines(text)[0] || 'error de manage-bde';
-    return bitlockerNoVerificado(first.slice(0, 160), bitlockerRequiereAdmin(text), 'manage-bde');
+  const raw = String(output || '');
+  if (!raw.trim()) return bitlockerNoVerificado('sin respuesta de manage-bde', false, 'manage-bde', 'error', null);
+  // El mojibake OEM se come la vocal acentuada («proteccin»,
+  // «conversin»): se reponen las palabras clave conocidas.
+  const text = bitlockerSinAcentos(raw)
+    .replace(/proteccin/gi, 'proteccion')
+    .replace(/conversin/gi, 'conversion');
+  const pctMatch = text.match(/(?:Percentage Encrypted|Porcentaje cifrado)\s*:\s*([\d.,]+)\s*%/i)
+    || text.match(/([\d]+(?:[.,]\d+)?)\s*%/);
+  const convMatch = text.match(/(?:Conversion Status|Estado de conversion)\s*:\s*(.+)/i);
+  const protMatch = text.match(/(?:Protection Status|Estado de proteccion)\s*:\s*(.+)/i);
+  if (!pctMatch && !convMatch && !protMatch) {
+    // Error: el detalle es la línea ERROR real, no el encabezado
+    // («Cifrado de unidad BitLocker: herramienta de configuración…»)
+    // que la 282 mostraba como si fuera la causa.
+    const errLine = splitLines(text).map((l) => l.trim()).find((l) => /ERROR/i.test(l))
+      || splitLines(text).map((l) => l.trim()).filter(Boolean)[0] || 'error de manage-bde';
+    const motivo = bitlockerMotivoError(text, null);
+    return bitlockerNoVerificado(errLine.slice(0, 160), motivo === 'sinPermisos', 'manage-bde', motivo, null);
   }
   const volMatch = text.match(/(?:Volume|Volumen)\s+([A-Za-z]:)/i);
-  const pctMatch = text.match(/(?:Percentage Encrypted|Porcentaje cifrado)\s*:\s*([\d.,]+)\s*%/i);
-  const convMatch = text.match(/(?:Conversion Status|Estado de conversi[oó]n)\s*:\s*(.+)/i);
-  const protMatch = text.match(/(?:Protection Status|Estado de protecci[oó]n)\s*:\s*(.+)/i);
-  if (!pctMatch && !convMatch && !protMatch) {
-    return bitlockerNoVerificado('salida de manage-bde no reconocida', bitlockerRequiereAdmin(text), 'manage-bde');
-  }
   const porcentajeCifrado = pctMatch ? Math.round(Number(pctMatch[1].replace(',', '.'))) : null;
   const conv = convMatch ? convMatch[1].trim() : '';
   const prot = protMatch ? protMatch[1].trim() : '';
@@ -1522,13 +1640,13 @@ function parseManageBdeOutput(output) {
   else if (porcentajeCifrado === 0) estadoVolumen = 'descifrado';
   else if (porcentajeCifrado !== null) estadoVolumen = 'cifrando';
   let estadoProteccion = 'desconocida';
-  if (/Protection On|Protecci[oó]n activada/i.test(prot)) estadoProteccion = 'activada';
-  else if (/Protection Off|Protecci[oó]n desactivada/i.test(prot)) estadoProteccion = 'desactivada';
+  if (/Protection On|Proteccion activada/i.test(prot)) estadoProteccion = 'activada';
+  else if (/Protection Off|Proteccion desactivada/i.test(prot)) estadoProteccion = 'desactivada';
   let activado = null;
   if (estadoVolumen === 'cifrado' || estadoVolumen === 'cifrando' || estadoVolumen === 'descifrando') activado = true;
   else if (estadoVolumen === 'descifrado') activado = false;
   else if (estadoProteccion === 'activada') activado = true;
-  if (activado === null) return bitlockerNoVerificado('estado no reconocido', false, 'manage-bde');
+  if (activado === null) return bitlockerNoVerificado('estado no reconocido', false, 'manage-bde', 'error', null);
   return {
     disponible: true,
     activado,
@@ -1538,39 +1656,77 @@ function parseManageBdeOutput(output) {
     volumen: volMatch ? volMatch[1].toUpperCase() : '',
     fuente: 'manage-bde',
     requiereAdmin: false,
+    motivo: '',
+    elevado: null,
     detalle: conv || prot,
   };
 }
 async function detectBitLocker(overrides = {}) {
   const platform = overrides.platform || process.platform;
-  if (platform !== 'win32') return bitlockerNoVerificado('BitLocker solo está disponible en Windows', false, '');
+  if (platform !== 'win32') return bitlockerNoVerificado('BitLocker solo está disponible en Windows', false, '', 'sinBitLocker', null);
   const runPs = overrides.runPs || runPowerShell;
   const runCmd = overrides.runCmd || runCommand;
   let drive = str(overrides.systemDrive || process.env.SystemDrive || 'C:').trim();
   if (!/^[A-Za-z]:$/.test(drive)) drive = 'C:';
-  let primero = null;
+  const intentos = [];
+  const registrar = (r) => { if (r) intentos.push(r); return r; };
+  // 1) Get-BitLockerVolume (trae también si el proceso va elevado).
   try {
-    const out = await withTimeout(runPs(PS_BITLOCKER), CHECK_TIMEOUT_MS);
-    primero = parseBitLockerOutput(out);
-    if (primero.disponible) return primero;
+    const r = registrar(parseBitLockerOutput(await withTimeout(runPs(PS_BITLOCKER), CHECK_TIMEOUT_MS)));
+    if (r.disponible) return r;
   } catch (e) {
-    primero = bitlockerNoVerificado(str(e && e.message ? e.message : e).slice(0, 160), bitlockerRequiereAdmin(e && e.message), 'Get-BitLockerVolume');
+    const msg = str(e && e.message ? e.message : e).slice(0, 160);
+    registrar(bitlockerNoVerificado(msg, false, 'Get-BitLockerVolume', bitlockerMotivoError(msg, null), null));
   }
+  // 2) CIM Win32_EncryptableVolume (existe también donde el cmdlet
+  //    no: p. ej. ediciones con cifrado de dispositivo).
   try {
-    const out2 = await withTimeout(runCmd('manage-bde', ['-status', drive]), CHECK_TIMEOUT_MS);
-    const segundo = parseManageBdeOutput(out2);
-    if (segundo.disponible) return segundo;
-    if (segundo.requiereAdmin || (primero && primero.requiereAdmin)) {
-      return bitlockerNoVerificado('requiere administrador', true, segundo.fuente || 'manage-bde');
-    }
-    return segundo;
+    const r = registrar(parseBitLockerCimOutput(await withTimeout(runPs(PS_BITLOCKER_CIM), CHECK_TIMEOUT_MS)));
+    if (r.disponible) return r;
   } catch (e) {
-    const msg = str(e && e.message ? e.message : e);
-    if (bitlockerRequiereAdmin(msg) || (primero && primero.requiereAdmin)) {
-      return bitlockerNoVerificado('requiere administrador', true, 'manage-bde');
-    }
-    return primero || bitlockerNoVerificado(msg.slice(0, 160), false, 'manage-bde');
+    const msg = str(e && e.message ? e.message : e).slice(0, 160);
+    registrar(bitlockerNoVerificado(msg, false, 'Win32_EncryptableVolume', bitlockerMotivoError(msg, null), null));
   }
+  // 3) manage-bde -status (respaldo clásico).
+  try {
+    const r = registrar(parseManageBdeOutput(await withTimeout(runCmd('manage-bde', ['-status', drive]), CHECK_TIMEOUT_MS)));
+    if (r.disponible) return r;
+  } catch (e) {
+    const msg = str(e && e.message ? e.message : e).slice(0, 160);
+    registrar(bitlockerNoVerificado(msg, false, 'manage-bde', bitlockerMotivoError(msg, null), null));
+  }
+  // Clasificación final con la elevación REAL del proceso:
+  const elevado = intentos.map((r) => r.elevado).find((v) => v === true || v === false);
+  const elevadoFinal = elevado === undefined ? null : elevado;
+  const fuente = (intentos[intentos.length - 1] || {}).fuente || 'manage-bde';
+  if (elevadoFinal === false) {
+    // De verdad faltan permisos: único caso del mensaje de admin.
+    return bitlockerNoVerificado('requiere administrador', true, fuente, 'sinPermisos', false);
+  }
+  if (elevadoFinal === true) {
+    // Va como administrador y aun así no se pudo: la causa NO es
+    // permisos. Si las vías dicen que BitLocker no está (cmdlet o
+    // namespace ausentes, característica no disponible), se dice eso;
+    // si no, se muestra el error real de la última vía que lo traiga.
+    const sinBl = intentos.filter((r) => r.motivo === 'sinBitLocker');
+    const conErrorReal = intentos.filter((r) => r.detalle && r.detalle !== 'requiere administrador'
+      && !/sin respuesta|no esta disponible|no está disponible/i.test(bitlockerSinAcentos(r.detalle)));
+    if (sinBl.length >= 2 || (sinBl.length >= 1 && !conErrorReal.length)) {
+      return bitlockerNoVerificado('BitLocker no está disponible en esta edición de Windows', false, fuente, 'sinBitLocker', true);
+    }
+    const ultimo = conErrorReal[conErrorReal.length - 1] || intentos[intentos.length - 1];
+    return bitlockerNoVerificado(ultimo.detalle, false, ultimo.fuente || fuente, 'error', true);
+  }
+  // Elevación desconocida (ningún script respondió): se conserva el
+  // criterio viejo solo si alguna vía reportó acceso denegado.
+  if (intentos.some((r) => r.motivo === 'sinPermisos')) {
+    return bitlockerNoVerificado('requiere administrador', true, fuente, 'sinPermisos', null);
+  }
+  if (intentos.some((r) => r.motivo === 'sinBitLocker')) {
+    return bitlockerNoVerificado('BitLocker no está disponible en esta edición de Windows', false, fuente, 'sinBitLocker', null);
+  }
+  const ultimo = intentos[intentos.length - 1] || bitlockerNoVerificado('no se pudo verificar', false, fuente, 'error', null);
+  return bitlockerNoVerificado(ultimo.detalle, false, ultimo.fuente || fuente, 'error', null);
 }
 
 // --- Ejecución real (PowerShell / cscript) ---
@@ -1579,7 +1735,7 @@ function runPowerShell(script) {
   return new Promise((resolve, reject) => {
     execFile(
       'powershell',
-      ['-NoProfile', '-NonInteractive', '-Command', script],
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
       { timeout: CHECK_TIMEOUT_MS, windowsHide: true, maxBuffer: 1024 * 1024 },
       (err, stdout) => (err ? reject(err) : resolve(String(stdout || '')))
     );
@@ -4175,7 +4331,9 @@ module.exports = {
   diagnosticarProblemas,
   solucionarProblemas,
   PS_BITLOCKER,
+  PS_BITLOCKER_CIM,
   parseBitLockerOutput,
+  parseBitLockerCimOutput,
   parseManageBdeOutput,
   detectBitLocker,
   buildLimpiarMenuInicioScript,
