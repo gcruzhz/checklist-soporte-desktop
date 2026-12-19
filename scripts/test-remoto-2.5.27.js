@@ -108,7 +108,7 @@ function check(name, cond) {
   check('web: boton Conectar por AnyDesk en detectados', idx.indexOf('data-det-anydesk') !== -1);
   check('web: conectarAnydesk usa IPC o esquema', idx.indexOf('window.Desktop.conectarAnydesk') !== -1 && idx.indexOf('anydesk:') !== -1);
   check('web: sin createDataChannel', idx.indexOf('createDataChannel') === -1);
-  check('web: version 2.5.27 sin 2.5.26', idx.indexOf('2.5.27') !== -1 && idx.indexOf('2.5.26') === -1);
+  check('web: version 2.5.36 sin 2.5.35', idx.indexOf('2.5.36') !== -1 && idx.indexOf('2.5.35') === -1);
 
   console.log('---');
   console.log('test-remoto-2.5.27: ' + passed + ' OK / ' + failed + ' FAIL');

@@ -45,6 +45,9 @@ contextBridge.exposeInMainWorld('Desktop', {
   tecnicoDiagnosticar: (id, params) => ipcRenderer.invoke('desktop-tecnico-ia-diagnosticar', id, params || {}),
   tecnicoReparar: (id, params) => ipcRenderer.invoke('desktop-tecnico-ia-reparar', id, params || {}),
   tecnicoEstado: () => ipcRenderer.invoke('desktop-tecnico-ia-estado'),
+  // Tickets Invgate (286): solo método/ruta de la lista cerrada +
+  // datos; el main construye la URL y hace el HTTPS (sin CORS).
+  invgatePeticion: (datos) => ipcRenderer.invoke('desktop-invgate-peticion', datos || {}),
   // AnyDesk (277): conectar con un equipo por su ID (9-10 dígitos).
   conectarAnydesk: (id) => ipcRenderer.invoke('desktop-conectar-anydesk', id),
   // Limpiar menú Inicio de Windows 11 (282): solo Windows; la
