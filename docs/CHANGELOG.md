@@ -6,6 +6,11 @@ cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+## 2.5.41 — 2026-12-20
+
+- **Etiquetas de Inventarios: sigue el rollo, imprimir 1 o todas (misma web del repo cloud).** Sin formato hoja Carta/A4: cada equipo trae «🏷️ Etiqueta» para generar una sola etiqueta Word de 56 × 25 mm y «🏷️ Etiquetas Word» genera todas (solo verificados o todos), una por página. Validación para Zebra GC420t de 203 dpi: QR a 3 puntos por módulo (135 puntos / 16,89 mm para la URL actual), PNG 135 × 135 de 1 bit, texto negro y tinta a ≥2,0 mm de los bordes al renderizar a 203 dpi; detalle completo en el changelog cloud.
+- Tests node `tests/test20291.js` en cloud: **1594 true / 0 false**. Humo `scripts/smoke-291-etiqueta-individual.js`: **VEREDICTO OK** (Electron real con xvfb: versión 2.5.41, sin selector de hoja, botones individuales, Word de 1 y de todas, geometría Zebra y registro público). Versión 2.5.41. Web idéntica a cloud (bundle md5 `d21ec1a7f37bd370cba5d55a89f39ef0`; `www/index.html` md5 `404624fb540ed0b3db6ae0a4a7d6b30c`, copiado con `node scripts/copy-www.js`).
+
 ## 2.5.40 — 2026-12-20
 
 - **Procedencia/sucursal en las etiquetas de Inventarios (misma web del repo cloud).** La etiqueta Word 56 × 25 mm agrega «Procedencia: …» con el área/sucursal del inventario (p. ej. Dr. Vagón), respaldo a la ubicación del equipo y sin línea si no hay dato; el área/sucursal ahora se puede editar en el detalle de un inventario ya creado. Detalle completo en el changelog cloud.
