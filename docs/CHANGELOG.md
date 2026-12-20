@@ -6,6 +6,11 @@ cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+## 2.5.40 — 2026-12-20
+
+- **Procedencia/sucursal en las etiquetas de Inventarios (misma web del repo cloud).** La etiqueta Word 56 × 25 mm agrega «Procedencia: …» con el área/sucursal del inventario (p. ej. Dr. Vagón), respaldo a la ubicación del equipo y sin línea si no hay dato; el área/sucursal ahora se puede editar en el detalle de un inventario ya creado. Detalle completo en el changelog cloud.
+- Tests node `tests/test20290.js` en cloud: **1582 true / 0 false**. Humo `scripts/smoke-290-procedencia.js`: **VEREDICTO OK** (Electron real con xvfb: versión 2.5.40, etiqueta con «Procedencia: Dr. Vagón», edición de área desde la UI, respaldo a ubicación y sin línea). Versión 2.5.40. Web idéntica a cloud (bundle md5 `d21ec1a7f37bd370cba5d55a89f39ef0`; `www/index.html` md5 `31108acea084b9b0cb6f6f6a93b7b671`, copiado con `node scripts/copy-www.js`).
+
 ## 2.5.38 — 2026-12-20
 
 - **Etiquetas Word de Inventarios (misma web del repo cloud).** Botón «🏷️ Etiquetas Word» con selector verificados/todos: `.docx` generado en la app con página exacta 56 × 25 mm para rollo de impresora, una etiqueta por página (VERIFICADO, fecha/hora, iniciales, equipo/serie y QR al registro público del equipo en `inventario.html` con token aleatorio). Detalle completo en el changelog cloud. En escritorio el Word se descarga para abrirlo e imprimirlo en la impresora de etiquetas.
