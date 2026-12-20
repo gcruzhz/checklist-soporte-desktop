@@ -8,14 +8,6 @@ const { app, BrowserWindow, ipcMain, shell, dialog, desktopCapturer } = require(
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
-// Técnico IA (285): ejecutor de lista blanca con candado de una
-// reparación a la vez. La aprobación vive en Firestore (celular);
-// aquí solo se ejecuta lo aprobado, validado otra vez contra el
-// catálogo cerrado. Ver tecnico-ia-desktop.js.
-const { crearTecnicoIA, registrarCanalesTecnicoIA } = require('./tecnico-ia-desktop');
-// Tickets Invgate (286): transporte HTTPS del main con lista cerrada
-// de endpoints (sin CORS, nunca URL libre). Ver invgate-desktop.js.
-const { registrarCanalInvgate } = require('./invgate-desktop');
 const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo, validarAnydeskId, conectarAnydesk, limpiarMenuInicio } = require('./detect');
 
 const isSmoke = !!process.env.CHECKLIST_DESKTOP_SMOKE;
@@ -181,12 +173,6 @@ ipcMain.handle('desktop-instalar-actualizaciones', async () => instalarActualiza
 ipcMain.handle('desktop-diagnosticar-problemas', async (event, area, params) => diagnosticarProblemas(area, params, {}));
 ipcMain.handle('desktop-revisar-en-vivo', async (event, checkId, params) => revisarEnVivo(checkId, params, {}));
 ipcMain.handle('desktop-solucionar-problemas', async (event, area, accion, params) => solucionarProblemas(area, accion, params, {}));
-// Técnico IA (285): diagnóstico/reparación del módulo nuevo. La
-// confirmación ya ocurrió en el celular (Firestore) antes de llamar.
-registrarCanalesTecnicoIA(ipcMain, crearTecnicoIA({ getMachineId }));
-// Tickets Invgate (286): la confirmación ya la pidió la app antes
-// de publicar; aquí solo se valida el endpoint y se hace el HTTPS.
-registrarCanalInvgate(ipcMain);
 
 // Abrir la ubicación de instalación (274): solo rutas que existen;
 // shell.openPath abre la carpeta en el Explorador, no ejecuta nada.

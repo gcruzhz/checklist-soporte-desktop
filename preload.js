@@ -38,16 +38,6 @@ contextBridge.exposeInMainWorld('Desktop', {
   // solo viaja el id de la revisión y su parámetro.
   revisarEnVivo: (checkId, params) => ipcRenderer.invoke('desktop-revisar-en-vivo', checkId, params || {}),
   solucionarProblemas: (area, accion, params) => ipcRenderer.invoke('desktop-solucionar-problemas', area, accion, params || {}),
-  // Técnico IA (285): catálogo cerrado, diagnóstico y reparación de
-  // lista blanca. Solo viaja el id de la herramienta y sus parámetros
-  // validados; nunca comandos. La aprobación se pide en el celular.
-  tecnicoCatalogo: () => ipcRenderer.invoke('desktop-tecnico-ia-catalogo'),
-  tecnicoDiagnosticar: (id, params) => ipcRenderer.invoke('desktop-tecnico-ia-diagnosticar', id, params || {}),
-  tecnicoReparar: (id, params) => ipcRenderer.invoke('desktop-tecnico-ia-reparar', id, params || {}),
-  tecnicoEstado: () => ipcRenderer.invoke('desktop-tecnico-ia-estado'),
-  // Tickets Invgate (286): solo método/ruta de la lista cerrada +
-  // datos; el main construye la URL y hace el HTTPS (sin CORS).
-  invgatePeticion: (datos) => ipcRenderer.invoke('desktop-invgate-peticion', datos || {}),
   // AnyDesk (277): conectar con un equipo por su ID (9-10 dígitos).
   conectarAnydesk: (id) => ipcRenderer.invoke('desktop-conectar-anydesk', id),
   // Limpiar menú Inicio de Windows 11 (282): solo Windows; la
