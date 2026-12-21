@@ -6,6 +6,16 @@ cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+## 2.5.43 — 2026-12-20
+
+- **Imprimir etiqueta de Inventarios directo a la Zebra GC420t.** Cada equipo trae «🖨️ Imprimir en Zebra» (solo escritorio): la web manda el contenido de la etiqueta (mismo que el Word: REVISADO, fecha/hora, GERARDO, Procedencia, equipo/serie/tipo y QR PNG) por el IPC nuevo `desktop-imprimir-etiqueta-zebra` (`Desktop.imprimirEtiquetaZebra` en el preload, con la garantía del registro público del QR antes de imprimir); el proceso main renderiza una ventana oculta de 56 × 25 mm, busca la Zebra por nombre entre las impresoras instaladas (prefiere GC420t, luego GC420, luego cualquier Zebra; nunca una virtual u otra marca) e imprime en silencio por el driver del sistema (página 56 × 25 mm, márgenes cero, escala 100 %, blanco y negro, 203 dpi, 1 copia). Si la Zebra no aparece, no imprime en otra impresora: devuelve `zebra-no-encontrada`, la app avisa claro y ofrece el diálogo normal de impresión. Helpers puros en `detect.js` (`seleccionarImpresoraZebra`, `construirHtmlEtiquetaZebra`, `opcionesImpresionEtiquetaZebra`) probados con impresoras simuladas. La generación Word de 1 o todas queda intacta.
+- **Reporte Excel igual al archivo subido (misma web del repo cloud):** mismas pestañas y columnas originales en orden, valores originales conservados al importar, columnas ESTADO y FOTO (foto de la serie incrustada) al final de cada pestaña; sin Excel de origen, una pestaña por tipo. Detalle completo en el changelog cloud.
+- Tests node `tests/test20293.js` en cloud: **1611 true / 0 false**. Humo `scripts/smoke-293-reporte-zebra.js`: **VEREDICTO OK** (Electron real con xvfb: arranque 2.5.43, importación multi-pestaña, reporte con foto incrustada, botones Zebra/Word, IPC real sin Zebra responde `zebra-no-encontrada` sin imprimir, Word 1/todas). Versión 2.5.43. Web idéntica a cloud (bundle md5 `d21ec1a7f37bd370cba5d55a89f39ef0`; `www/index.html` md5 `559e84e3d85ac9134913b6117e5a1ea0`, copiado con `node scripts/copy-www.js`). Sin probar aún: imprimir directo en la Zebra GC420t real de Gerardo desde su computadora.
+
+## 2.5.42 — 2026-12-20
+
+- Misma web 2.5.42 del repo cloud: etiquetas Word de Inventarios con el tamaño y márgenes del Word de Gerardo (página 3175 × 1417 twips = 56 × 25 mm; márgenes 50 twips a los lados y 30 arriba/abajo, antes 57/28), contenido intacto. Humo `scripts/smoke-292-margenes-etiquetas.js`: **VEREDICTO OK** (arranque 2.5.42, etiqueta individual y todas con la geometría nueva). Instaladores con umask 022 y modos verificados (app.asar/icon/.desktop 644, directorios 755).
+
 ## 2.5.41 — 2026-12-20
 
 - **Etiquetas de Inventarios: sigue el rollo, imprimir 1 o todas (misma web del repo cloud).** Sin formato hoja Carta/A4: cada equipo trae «🏷️ Etiqueta» para generar una sola etiqueta Word de 56 × 25 mm y «🏷️ Etiquetas Word» genera todas (solo verificados o todos), una por página. Validación para Zebra GC420t de 203 dpi: QR a 3 puntos por módulo (135 puntos / 16,89 mm para la URL actual), PNG 135 × 135 de 1 bit, texto negro y tinta a ≥2,0 mm de los bordes al renderizar a 203 dpi; detalle completo en el changelog cloud.

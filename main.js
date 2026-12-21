@@ -8,7 +8,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog, desktopCapturer } = require(
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
-const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo, validarAnydeskId, conectarAnydesk, limpiarMenuInicio } = require('./detect');
+const { detectMachine, detectChecks, getMachineId, verificarPasswordSistemas, cambiarPasswordSistemas, buscarActualizaciones, instalarActualizaciones, diagnosticarProblemas, solucionarProblemas, revisarEnVivo, validarAnydeskId, conectarAnydesk, limpiarMenuInicio, seleccionarImpresoraZebra, construirHtmlEtiquetaZebra, opcionesImpresionEtiquetaZebra } = require('./detect');
 
 const isSmoke = !!process.env.CHECKLIST_DESKTOP_SMOKE;
 
@@ -214,6 +214,95 @@ ipcMain.handle('desktop-listar-pantallas', async () => {
 ipcMain.handle('desktop-elegir-pantalla', async (event, id) => {
   pantallaRemotaId = String(id || '') || null;
   return true;
+});
+
+// Impresión directa de etiqueta a la Zebra GC420t (293): ventana
+// oculta de 56 × 25 mm e impresión silenciosa por el driver del
+// sistema a la Zebra encontrada por nombre. Si no aparece y no se
+// pidió diálogo, no imprime nada y lo reporta para que la app
+// avise y ofrezca el diálogo normal.
+ipcMain.handle('desktop-imprimir-etiqueta-zebra', async (event, payload) => {
+  const datos = payload || {};
+  const usarDialogo = !!datos.usarDialogo;
+  const win = new BrowserWindow({
+    width: 212,
+    height: 95,
+    show: false,
+    title: 'Etiqueta de inventario',
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  try {
+    const html = construirHtmlEtiquetaZebra(datos);
+    await win.loadURL('data:text/html;charset=utf-8,' +
+      encodeURIComponent(html));
+    let impresoras = [];
+    try {
+      impresoras = await win.webContents.getPrintersAsync();
+    } catch (e) {
+      impresoras = [];
+    }
+    const zebra = seleccionarImpresoraZebra(impresoras);
+    if (!zebra && !usarDialogo) {
+      return {
+        ok: false,
+        razon: 'zebra-no-encontrada',
+        impresoras: impresoras.map((p) => p.displayName || p.name || '')
+          .filter(Boolean),
+      };
+    }
+    const opciones = opcionesImpresionEtiquetaZebra(
+      usarDialogo ? null : zebra, usarDialogo);
+    const resultado = await new Promise((resolve) => {
+      let terminado = false;
+      const terminar = (r) => {
+        if (!terminado) { terminado = true; resolve(r); }
+      };
+      const limite = usarDialogo ? 5 * 60 * 1000 : 30 * 1000;
+      const temporizador = setTimeout(() => terminar({
+        ok: false, razon: 'error',
+        error: 'La impresora no respondió a tiempo.',
+      }), limite);
+      try {
+        win.webContents.print(opciones, (success, failureReason) => {
+          clearTimeout(temporizador);
+          if (success) {
+            terminar({
+              ok: true,
+              impresora: usarDialogo
+                ? 'la impresora elegida'
+                : (zebra.displayName || zebra.name),
+              dialogo: usarDialogo,
+            });
+          } else if (/cancel/i.test(String(failureReason || ''))) {
+            terminar({ ok: false, razon: 'cancelado' });
+          } else {
+            terminar({
+              ok: false, razon: 'error',
+              error: String(failureReason || 'error de impresión'),
+            });
+          }
+        });
+      } catch (e) {
+        clearTimeout(temporizador);
+        terminar({
+          ok: false, razon: 'error',
+          error: e && e.message ? e.message : 'error al imprimir',
+        });
+      }
+    });
+    return resultado;
+  } catch (e) {
+    return {
+      ok: false, razon: 'error',
+      error: e && e.message ? e.message : 'error al imprimir',
+    };
+  } finally {
+    if (!win.isDestroyed()) win.close();
+  }
 });
 
 app.whenReady().then(() => {

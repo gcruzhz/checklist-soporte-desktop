@@ -4200,6 +4200,112 @@ async function limpiarMenuInicio(overrides = {}) {
   }
 }
 
+// Impresión directa de etiqueta a la Zebra GC420t (293). Funciones
+// puras para poder probarlas en node con impresoras simuladas; el
+// render e impresión reales viven en main.js (BrowserWindow oculta
+// + webContents.print por el driver del sistema).
+function normalizarNombreImpresora(nombre) {
+  return String(nombre || '').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '');
+}
+function puntajeImpresoraZebra(impresora) {
+  if (!impresora) return 0;
+  const texto = normalizarNombreImpresora(
+    [impresora.name, impresora.displayName, impresora.description]
+      .filter(Boolean).join(' '));
+  if (texto.indexOf('gc420t') !== -1) return 100;
+  if (texto.indexOf('gc420') !== -1) return 90;
+  if (texto.indexOf('zebra') !== -1 &&
+      texto.indexOf('zdesigner') !== -1) return 80;
+  if (texto.indexOf('zebra') !== -1) return 70;
+  return 0;
+}
+function seleccionarImpresoraZebra(impresoras) {
+  let mejor = null, mejorPuntaje = 0;
+  (impresoras || []).forEach((impresora) => {
+    const puntaje = puntajeImpresoraZebra(impresora);
+    if (puntaje > mejorPuntaje) {
+      mejor = impresora;
+      mejorPuntaje = puntaje;
+    }
+  });
+  return mejor;
+}
+function escaparHtmlEtiqueta(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+function numeroEtiqueta(v, defecto, min, max) {
+  const n = Number(v);
+  if (!isFinite(n)) return defecto;
+  return Math.min(max, Math.max(min, n));
+}
+// HTML de una etiqueta 56 × 25 mm, mismo contenido y geometría que
+// la etiqueta Word: márgenes de página 50/30 twips (0,88/0,53 mm),
+// texto a la izquierda y QR a la derecha a 3 puntos de la térmica
+// de 203 dpi por módulo (16,89 mm para la URL actual).
+function construirHtmlEtiquetaZebra(datos) {
+  datos = datos || {};
+  const nombrePt = numeroEtiqueta(datos.nombrePt, 10, 6, 14);
+  const procedenciaPt = numeroEtiqueta(datos.procedenciaPt, 8.5, 6, 10);
+  const qrMm = numeroEtiqueta(datos.qrMm, 16.89, 10, 20);
+  const qrBase64 = String(datos.qrPngBase64 || '')
+    .replace(/[^A-Za-z0-9+/=]/g, '');
+  const linea = (texto, pt, negrita, clase) => texto
+    ? '<div class="' + clase + '" style="font-size:' + pt + 'pt;' +
+      (negrita ? 'font-weight:700;' : '') + '">' +
+      escaparHtmlEtiqueta(texto) + '</div>'
+    : '';
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">' +
+    '<title>Etiqueta de inventario</title><style>' +
+    '@page { size: 56mm 25mm; margin: 0; }' +
+    '* { box-sizing: border-box; }' +
+    'html, body { margin: 0; padding: 0; width: 56mm; height: 25mm; ' +
+    'overflow: hidden; background: #fff; color: #000; ' +
+    'font-family: Arial, Helvetica, sans-serif; }' +
+    'body { padding: 0.53mm 0.88mm; }' +
+    '.etiqueta { display: flex; align-items: center; width: 100%; height: 100%; }' +
+    '.texto { flex: 1 1 auto; min-width: 0; padding: 0.7mm 1.1mm 0 0.9mm; }' +
+    '.titulo { font-size: 14pt; font-weight: 700; line-height: 1; margin-bottom: 0.35mm; }' +
+    '.fecha { font-size: 9.5pt; font-weight: 700; line-height: 1.05; margin-bottom: 0.18mm; }' +
+    '.nombre { line-height: 1.05; margin-bottom: 0.14mm; white-space: nowrap; }' +
+    '.procedencia { line-height: 1.05; margin-bottom: 0.14mm; white-space: nowrap; }' +
+    '.equipo { font-size: 7pt; line-height: 1.05; white-space: nowrap; overflow: hidden; }' +
+    '.serie { font-size: 7.5pt; line-height: 1.1; white-space: nowrap; overflow: hidden; }' +
+    '.qr { flex: 0 0 auto; padding-right: 0.7mm; }' +
+    '.qr img { display: block; width: ' + qrMm + 'mm; height: ' + qrMm +
+    'mm; image-rendering: pixelated; }' +
+    '</style></head><body><div class="etiqueta"><div class="texto">' +
+    linea(datos.titulo || 'REVISADO', 14, true, 'titulo') +
+    linea(datos.fechaHora, 9.5, true, 'fecha') +
+    linea(datos.nombre, nombrePt, true, 'nombre') +
+    linea(datos.procedencia, procedenciaPt, true, 'procedencia') +
+    linea(datos.equipo, 7, false, 'equipo') +
+    linea(datos.serie, 7.5, false, 'serie') +
+    '</div><div class="qr"><img alt="QR" src="data:image/png;base64,' +
+    qrBase64 + '"></div></div></body></html>';
+}
+function opcionesImpresionEtiquetaZebra(impresora, usarDialogo) {
+  const opciones = {
+    silent: !usarDialogo,
+    printBackground: true,
+    color: false,
+    margins: { marginType: 'none' },
+    landscape: false,
+    scaleFactor: 100,
+    pagesPerSheet: 1,
+    collate: false,
+    copies: 1,
+    duplexMode: 'simplex',
+    dpi: { horizontal: 203, vertical: 203 },
+    pageSize: { width: 56000, height: 25000 },
+  };
+  if (impresora && impresora.name) opciones.deviceName = impresora.name;
+  return opciones;
+}
+
 module.exports = {
   detectMachine,
   detectChecks,
@@ -4340,6 +4446,11 @@ module.exports = {
   parseLimpiarMenuInicioOutput,
   limpiarMenuInicio,
   LIMPIAR_INICIO_TIMEOUT_MS,
+  normalizarNombreImpresora,
+  puntajeImpresoraZebra,
+  seleccionarImpresoraZebra,
+  construirHtmlEtiquetaZebra,
+  opcionesImpresionEtiquetaZebra,
   ALLOWED_CHECK_IDS: Array.from(ALLOWED_CHECK_IDS),
   CHECK_TIMEOUT_MS,
   HOTFIX_MAX_DAYS,

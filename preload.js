@@ -47,6 +47,10 @@ contextBridge.exposeInMainWorld('Desktop', {
   // El video lo sirve main con setDisplayMediaRequestHandler.
   listarPantallas: () => ipcRenderer.invoke('desktop-listar-pantallas'),
   elegirPantalla: (id) => ipcRenderer.invoke('desktop-elegir-pantalla', id),
+  // Etiqueta de Inventarios directo a la Zebra GC420t (293): main
+  // busca la impresora por nombre e imprime 56 × 25 mm al 100 %;
+  // sin Zebra devuelve razon 'zebra-no-encontrada' sin imprimir.
+  imprimirEtiquetaZebra: (payload) => ipcRenderer.invoke('desktop-imprimir-etiqueta-zebra', payload || {}),
   abrirUbicacion: (ruta) => ipcRenderer.invoke('desktop-abrir-ubicacion', ruta),
   openExternal: (url) => ipcRenderer.invoke('desktop-open-external', url),
 });
