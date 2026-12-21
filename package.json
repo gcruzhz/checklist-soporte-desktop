@@ -89,7 +89,7 @@
     "verify-detect": "node scripts/verify-detect.js",
     "test-detect-checks": "node scripts/test-detect-checks.js"
   },
-  "version": "2.5.44",
+  "version": "2.5.45",
   "pnpm": {
     "onlyBuiltDependencies": [
       "electron"

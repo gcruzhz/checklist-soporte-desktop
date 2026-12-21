@@ -6,6 +6,11 @@ cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+## 2.5.45 — 2026-12-21
+
+- **Compartir un inventario con otros usuarios (misma web del repo cloud).** Interruptor «👥 Compartir con otros usuarios» por inventario, apagado por defecto: encendido, los demás usuarios lo ven en su lista con distintivo y nombre del dueño, marcan equipos en vivo y reciben los equipos nuevos por validar en cuanto el dueño sincroniza (también lo agregado offline); apagado, desaparece para los demás. Solo dueño/admin cambia el interruptor o borra. Detalle completo en el changelog cloud.
+- Tests node `tests/test20295.js` en cloud: **1633 true / 0 false**. Humo `scripts/smoke-295-compartir.js`: **VEREDICTO OK** (Electron real con xvfb: arranque 2.5.45, dueño comparte, otro usuario ve/marca, equipo nuevo en vivo, apagado desaparece). Versión 2.5.45. Web idéntica a cloud (bundle md5 `c3f077603f44af47e8cb7bd9eef54474`; `www/index.html` md5 `a6ae60bd1fa135600f884f7610e95fab`, copiado con `node scripts/copy-www.js`). Instaladores con umask 022 y modos verificados (app.asar/icon/.desktop 644, directorios 755).
+
 ## 2.5.44 — 2026-12-20
 
 - **Botón manual «🔄 Sincronizar» en Inventarios (misma web del repo cloud).** Visible en el detalle del inventario abierto y en la lista de inventarios, con conteo de pendientes cuando los hay («🔄 Sincronizar (3 pendientes)»). Al tocarlo reintenta todos los equipos e inventarios pendientes, refresca suscripciones/vista y avisa con números si todo quedó al día o cuántos siguen pendientes y por qué (sin conexión, sin sesión o la nube no aceptó todos los cambios). La sincronización automática no cambia y no se agregó reintento al volver el internet. Detalle completo en el changelog cloud.
