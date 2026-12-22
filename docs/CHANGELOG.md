@@ -6,6 +6,16 @@ cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+## 2.5.47 — 2026-12-22
+
+- **Arreglo: crear desde Excel ya no duplica el inventario (misma web del repo cloud).** Reportado por Gerardo en su teléfono: al darle «abrir» en el selector se le creaba otro inventario. El flujo no tenía guardia de idempotencia y un doble disparo del selector corría la creación dos veces; ahora es vuelo único con el botón deshabilitado mientras crea/importa y la misma selección repetida justo al terminar se ignora. Subir Excel dentro de un inventario abierto también quedó con vuelo único. Detalle completo en el changelog cloud.
+- Tests node `tests/test20297.js` en cloud: **1652 true / 0 false**. Humo `scripts/smoke-297-idempotencia-excel.js`: **VEREDICTO OK** (Electron real con xvfb: arranque 2.5.47, inválido/cancelar sin huérfano, crear desde CSV con prompt real, eco ignorado, doble disparo concurrente = un inventario, flujo anterior). Versión 2.5.47. Web idéntica a cloud (bundle md5 `c3f077603f44af47e8cb7bd9eef54474`; `www/index.html` md5 `6df1fbe4c974aa5fa674147b6de292ed`, copiado con `node scripts/copy-www.js`). Instaladores con umask 022 y modos verificados (app.asar/icon/.desktop 644, directorios 755, humo como usuario nobody OK).
+
+## 2.5.46 — 2026-12-21
+
+- **Crear inventario directo desde Excel (misma web del repo cloud).** Botón «📥 Crear inventario desde Excel» en «Mis inventarios»: eliges el .xlsx/.csv, se valida antes de crear, nombre editable (por defecto el del archivo), se importan todas las pestañas y el inventario queda abierto con el resumen; cancelar o un archivo inválido/sin equipos no deja inventario vacío huérfano. El flujo anterior (crear vacío y subir adentro) intacto. Detalle completo en el changelog cloud.
+- Tests node `tests/test20296.js` en cloud: **1645 true / 0 false**. Humo `scripts/smoke-296-crear-excel.js`: **VEREDICTO OK** (Electron real con xvfb: arranque 2.5.46, botón visible, inválido y cancelar nombre sin huérfano, crear desde CSV con prompt real y nombre editado, resumen, flujo anterior). Versión 2.5.46. Web idéntica a cloud (bundle md5 `c3f077603f44af47e8cb7bd9eef54474`; `www/index.html` md5 `03c188b473f330d669d9875f3dbd3489`, copiado con `node scripts/copy-www.js`). Instaladores con umask 022 y modos verificados (app.asar/icon/.desktop 644, directorios 755).
+
 ## 2.5.45 — 2026-12-21
 
 - **Compartir un inventario con otros usuarios (misma web del repo cloud).** Interruptor «👥 Compartir con otros usuarios» por inventario, apagado por defecto: encendido, los demás usuarios lo ven en su lista con distintivo y nombre del dueño, marcan equipos en vivo y reciben los equipos nuevos por validar en cuanto el dueño sincroniza (también lo agregado offline); apagado, desaparece para los demás. Solo dueño/admin cambia el interruptor o borra. Detalle completo en el changelog cloud.
