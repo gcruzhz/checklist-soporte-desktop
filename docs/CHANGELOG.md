@@ -6,6 +6,16 @@ cambios de la app en sí (checklist, renta, mantenimientos) están en el
 `docs/CHANGELOG.md` del repo cloud. Fuentes: el historial registrado
 del proyecto (memoria 2026-11-13 a 2026-11-17).
 
+## 2.5.49 — 2026-12-24
+
+- **Excel de la mochila como tabla con formato estético (misma web del repo cloud).** Título del proyecto sobre verde azulado oscuro, franja naranja con la fecha, encabezado CANTIDAD | UMB | DESCRIPCION verde azulado con texto blanco, bordes, filas alternadas, cantidad/UMB centradas, descripción ancha con ajuste de texto, pie con el avance, encabezado congelado e impresión ajustada a la hoja. Datos, nombre de archivo y texto de WhatsApp sin cambio; vista previa renderizada con LibreOffice.
+- Tests node `tests/test20299.js` en cloud: **1667 true / 0 false**. Humo `scripts/smoke-299-mochila-excel.js`: **VEREDICTO OK** (Electron real con xvfb). Versión 2.5.49. Web idéntica a cloud (bundle md5 `529aad898d1a86b5180220da1d2f4a7c`; `www/index.html` md5 `37709ffb3744495cc305aebe8a0c8e6e`, copiado con `node scripts/copy-www.js`).
+
+## 2.5.48 — 2026-12-24
+
+- **Módulo nuevo «🎒 Mochila de proyecto» (misma web del repo cloud).** Varias mochilas por proyecto (nombre + fecha), cada una precargada con los 6 materiales base de limpieza de Gerardo, editables por mochila; CANTIDAD/UMB/DESCRIPCION por material, check «en la mochila» con avance, Excel CANTIDAD|UMB|DESCRIPCION y texto de WhatsApp (en escritorio abre WhatsApp web o se copia con «📋 Copiar texto»). Sincronización Firestore dueño/admin como Inventarios, sin compartir. Detalle completo en el changelog cloud.
+- Tests node `tests/test20298.js` en cloud: **1663 true / 0 false**. Humo `scripts/smoke-298-mochila.js`: **VEREDICTO OK** (Electron real con xvfb: arranque 2.5.48, crear con precarga, check/avance, editar/agregar/borrar, Excel y WhatsApp exactos). Versión 2.5.48. Web idéntica a cloud (bundle md5 `529aad898d1a86b5180220da1d2f4a7c`; `www/index.html` md5 `1651259588eacb9f1c874546952c0417`, copiado con `node scripts/copy-www.js`).
+
 ## 2.5.47 — 2026-12-22
 
 - **Arreglo: crear desde Excel ya no duplica el inventario (misma web del repo cloud).** Reportado por Gerardo en su teléfono: al darle «abrir» en el selector se le creaba otro inventario. El flujo no tenía guardia de idempotencia y un doble disparo del selector corría la creación dos veces; ahora es vuelo único con el botón deshabilitado mientras crea/importa y la misma selección repetida justo al terminar se ignora. Subir Excel dentro de un inventario abierto también quedó con vuelo único. Detalle completo en el changelog cloud.
